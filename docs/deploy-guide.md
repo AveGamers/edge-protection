@@ -266,7 +266,6 @@ Other tools:
 - IPv6 forwarding is off, so IPv6 backends of DNAT-forwarded services need manual setup (see "Installer and kernel settings" in `operations.md`).
 - The stock Bedrock Dedicated Server is not supported through the tunnel.
 - Sessions do not survive an edged restart.
-- The update health check does not cover `gate` and `edge-sentry`.
 - DNAT matches the WAN interface and port, not a specific listen address.
 - More accepted residual risks: [`operations.md`](operations.md#accepted-residual-risks).
 
