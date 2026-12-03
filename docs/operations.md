@@ -234,11 +234,11 @@ Tunnels → "Connect a backend" (also wizard step 4) sets up a WireGuard tunnel 
 
 The firewall opens the tunnel port on the next apply.
 
-UDP servers on the backend (Geyser, voice) must listen on the backend's tunnel address, not `0.0.0.0`. A wildcard UDP socket answers from the public address, which bypasses the tunnel, so the replies never reach players. TCP servers are unaffected. Servers that cannot bind to one address, such as the stock Bedrock Dedicated Server, work when their port is listed under "UDP ports of servers that listen on 0.0.0.0" in the tunnel form (API: `udpPorts`). The backend config then adds `ip rule add ipproto udp sport <port> table 51820`, so replies from that port go through the tunnel with the tunnel address as source. That port is then no longer reachable directly on the backend. For an existing tunnel, add to `[Interface]` of `/etc/wireguard/edge.conf` on the backend:
+UDP servers on the backend (Geyser, voice) must listen on the backend's tunnel address, not `0.0.0.0`. A wildcard UDP socket answers from the public address, which bypasses the tunnel, so the replies never reach players. TCP servers are unaffected. Servers that cannot bind to one address, such as the stock Bedrock Dedicated Server, work when their port is listed under "UDP ports of servers that listen on 0.0.0.0" in the tunnel form (API: `udpPorts`). The backend config then adds `ip rule add ipproto 17 sport <port> table 51820`, so replies from that port go through the tunnel with the tunnel address as source. That port is then no longer reachable directly on the backend. For an existing tunnel, add to `[Interface]` of `/etc/wireguard/edge.conf` on the backend:
 
 ```ini
-PostUp = ip rule add ipproto udp sport 19132 table 51820
-PreDown = ip rule del ipproto udp sport 19132 table 51820
+PostUp = ip rule add ipproto 17 sport 19132 table 51820
+PreDown = ip rule del ipproto 17 sport 19132 table 51820
 ```
 
 then `systemctl restart wg-quick@edge`.
