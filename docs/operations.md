@@ -73,13 +73,12 @@ The node backs itself up, no setup needed:
 - **Location.** `/var/backups/edge-protection/<UTC-timestamp>.<random>/` (mode 0700, root only). `latest` points at the newest snapshot.
 - **Contents.** Besides the firewall, units and runtime state, each snapshot includes `/etc/edge-protection` and `/var/lib/edge-protection` (the dashboard state: users, `node.json`, branding, OIDC, proposals, protection settings). Paths are stored as `etc/<absolute path>` because `backup.sh` uses `cp --parents`, for example `<snapshot>/etc/var/lib/edge-protection/`.
 - **Secrets.** Snapshots contain secrets: user password hashes, `web-secrets.json` with private keys, the OIDC secret, WireGuard keys and `install.env` with any deploy token. Keep them root-only and treat copies like the keys themselves.
-- **Retention.** The newest `EDGE_BACKUP_KEEP` snapshots (default 30) are kept. After each backup, older snapshot directories are deleted. Other files in the backup root are untouched. To change the count, run `systemctl edit edge-backup.service` and add:
+- **Retention.** The newest `EDGE_BACKUP_KEEP` snapshots (default 30) are kept; older snapshot directories are deleted before each new backup, so a full disk gets room first. Other files in the backup root are untouched. The snapshot the firewall watchdog has pinned as its rollback target is never deleted, and nothing is deleted while a rollback holds the watchdog lock. A failed backup removes its partial snapshot. To change the count for every backup (the daily one and those before firewall applies), write it to `/etc/edge-protection/backup.conf`:
 
+  ```bash
+  echo EDGE_BACKUP_KEEP=60 > /etc/edge-protection/backup.conf
   ```
-  [Service]
-  Environment=EDGE_BACKUP_KEEP=60
-  ```
-
+- **Pending firewall changes.** While a firewall change awaits confirmation, the daily backup skips its run, so unconfirmed rules never become `latest`.
 - **Run one now.** `systemctl start edge-backup` (or `backup.sh`).
 - **Uninstall.** `edge-uninstall` keeps `/var/backups`. `--purge-data` removes `/var/lib/edge-protection`, `/etc/edge-protection`, `/etc/gate` and `/var/log/edge-sentry`, not the backups.
 
@@ -97,8 +96,10 @@ rsync -a root@edge:/var/backups/edge-protection/ ./edge-backups/
 cd /var/backups/edge-protection/<snapshot>
 sha256sum -c SHA256SUMS                  # must report only OK
 systemctl stop edged
-cp -a etc/var/lib/edge-protection/. /var/lib/edge-protection/
-cp -a etc/etc/edge-protection/. /etc/edge-protection/
+# replace, not overlay: files created after the snapshot (e.g. oidc.json) must go
+rm -rf /var/lib/edge-protection /etc/edge-protection
+cp -a etc/var/lib/edge-protection /var/lib/
+cp -a etc/etc/edge-protection /etc/
 systemctl start edged
 ```
 

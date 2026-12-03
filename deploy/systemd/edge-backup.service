@@ -4,6 +4,7 @@ Documentation=file:///usr/local/sbin/backup.sh
 
 [Service]
 Type=oneshot
+Environment=EDGE_BACKUP_SCHEDULED=1
 ExecStart=/usr/local/sbin/backup.sh
 Nice=10
 IOSchedulingClass=idle
