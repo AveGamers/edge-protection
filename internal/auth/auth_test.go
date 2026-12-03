@@ -591,3 +591,61 @@ func TestRecreatedAccountGetsNewID(t *testing.T) {
 		t.Fatal("an update must keep the account ID")
 	}
 }
+
+func TestSessionsSurviveSaveLoadOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	a := NewSessionStore(SessionConfig{})
+	tok, err := a.CreateAt("alice", RoleAdmin, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, _ := a.Create("bob", RoleViewer)
+	a.Destroy(gone)
+	if err := a.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("saved file: %v %v", fi, err)
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), tok) {
+		t.Fatal("the raw token must never be written")
+	}
+
+	b := NewSessionStore(SessionConfig{})
+	if err := b.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := b.Lookup(tok)
+	if err != nil || sess.Username != "alice" || sess.Epoch != 7 || sess.CSRFToken == "" {
+		t.Fatalf("restored session: %+v %v", sess, err)
+	}
+	if _, err := b.Lookup(gone); err == nil {
+		t.Fatal("a destroyed session came back")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the file must be consumed on load, so a crash cannot resurrect sessions")
+	}
+	if err := NewSessionStore(SessionConfig{}).Load(path); err != nil {
+		t.Fatalf("missing file must not be an error: %v", err)
+	}
+}
+
+func TestLoadDropsExpiredSessions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	a := NewSessionStore(SessionConfig{})
+	tok, _ := a.Create("alice", RoleAdmin)
+	if err := a.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	defer func(orig func() time.Time) { timeNow = orig }(timeNow)
+	later := time.Now().Add(DefaultIdleTTL + time.Minute)
+	timeNow = func() time.Time { return later }
+	b := NewSessionStore(SessionConfig{})
+	if err := b.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Lookup(tok); err == nil {
+		t.Fatal("an idle-expired session must not be restored")
+	}
+}

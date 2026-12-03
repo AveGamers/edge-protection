@@ -89,6 +89,11 @@ func main() {
 		Audit:    auditLog,
 		Log:      log,
 	}
+	// Sessions survive a planned restart (update): saved on shutdown, read once here.
+	sessionsFile := *stateDir + "/sessions.json"
+	if err := authn.Sessions.Load(sessionsFile); err != nil {
+		log.Warn("restoring sessions", "err", err)
+	}
 
 	// The service registry, persisted to state and seeded from the live node on
 	// a fresh install so the UI shows real services immediately.
@@ -341,6 +346,9 @@ func main() {
 	log.Info("edged listening", "addr", *listen, "users", users.Count())
 	if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		fatal(log, "serving", err)
+	}
+	if err := authn.Sessions.Save(sessionsFile); err != nil {
+		log.Warn("saving sessions", "err", err)
 	}
 	log.Info("edged stopped")
 }
