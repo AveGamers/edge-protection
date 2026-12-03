@@ -7,7 +7,7 @@ body:
     attributes:
       label: Version
       description: Output of `edgectl version`, or the release tag you installed.
-      placeholder: v0.2.0-rc3
+      placeholder: v0.2.0-rc4
     validations:
       required: true
   - type: input
