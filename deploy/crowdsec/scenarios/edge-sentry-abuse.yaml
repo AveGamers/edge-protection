@@ -1,0 +1,23 @@
+# Scenario: repeated hostile verdicts from one address at the L7 edge.
+#
+# A legitimate player produces none of these verdicts — they complete the
+# handshake and get spliced through. Scanners, floods and protocol fuzzers
+# produce them steadily, so a leaky bucket cleanly separates the two.
+#
+# capacity 10 / leakspeed 30s: ten hostile events tolerated, one drains every
+# 30 seconds. A burst of scanning overflows quickly; the odd timeout from a
+# flaky link drains away without ever filling the bucket. On overflow CrowdSec
+# raises an IP-scoped alert with remediation, which the default profile turns
+# into a ban — shared back to the XDP filter through our bouncer.
+type: leaky
+name: edge-protection/edge-sentry-abuse
+description: "Repeated malformed protocol at the Minecraft L7 edge"
+filter: "evt.Meta.log_type == 'edge-sentry'"
+groupby: "evt.Meta.source_ip"
+capacity: 10
+leakspeed: "30s"
+blackhole: 2m
+labels:
+  service: minecraft
+  type: scan
+  remediation: true

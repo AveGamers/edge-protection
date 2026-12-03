@@ -1,0 +1,7 @@
+# Acquisition: Caddy JSON access log. Feeds the pre-installed crowdsecurity/caddy
+# collection (HTTP scanners, CVE probes) so CrowdSec also learns from the web
+# front end, not just SSH and the Minecraft L7 edge.
+filenames:
+  - /var/log/caddy/access.log
+labels:
+  type: caddy

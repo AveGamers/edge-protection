@@ -1,0 +1,30 @@
+[Unit]
+Description=edge-protection WireGuard metrics exporter
+Documentation=file:///usr/local/sbin/edge-wg-exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Deliberately not root. CAP_NET_ADMIN is enough to read WireGuard, and this
+# single capability is all the process gets. The admission proxy in the data
+# path explicitly does not hold it.
+User=edge-wg-exporter
+Group=edge-wg-exporter
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+ExecStart=/usr/local/sbin/edge-wg-exporter --listen 127.0.0.1:9102
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

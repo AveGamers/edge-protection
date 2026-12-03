@@ -1,0 +1,47 @@
+name: Feature request
+description: Suggest something that is missing
+labels: ["enhancement"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `edgectl version`, or the release tag you use.
+      placeholder: v0.2.0-rc2
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and environment
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is missing and why you need it
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Current workaround or steps
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      description: Only if relevant. Redact secrets and player IPs.
+      render: shell
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Redaction
+      options:
+        - label: I removed passwords, keys, tokens and cookies from this report
+          required: true

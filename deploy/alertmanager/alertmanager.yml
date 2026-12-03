@@ -1,0 +1,44 @@
+# edge-protection — Alertmanager
+#
+# Discord notifications via the native discord_configs support
+# (Alertmanager >= 0.25). The webhook URL does NOT belong in the repo:
+# monitoring-setup.sh injects it from an environment file. The placeholder
+# below is replaced at deploy time.
+
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: discord
+  group_by: [alertname, node]
+  # A new alert is collected briefly so a storm does not become twenty
+  # messages.
+  group_wait: 30s
+  group_interval: 5m
+  # Re-notify for unresolved alerts so they are not forgotten, but not so often
+  # that they annoy.
+  repeat_interval: 4h
+
+  routes:
+    # Critical alerts go out immediately and more often.
+    - matchers: [severity="critical"]
+      receiver: discord
+      group_wait: 10s
+      repeat_interval: 1h
+
+receivers:
+  - name: discord
+    discord_configs:
+      - webhook_url: "${DISCORD_WEBHOOK_URL}"
+        title: '{{ if eq .Status "firing" }}🔴{{ else }}🟢{{ end }} {{ .CommonLabels.alertname }} — {{ .CommonLabels.node }}'
+        message: |
+          {{ range .Alerts }}**{{ .Annotations.summary }}**
+          {{ .Annotations.description }}
+          {{ end }}
+
+inhibit_rules:
+  # If the whole sentry is gone, follow-up alerts (drop rate, backend) are
+  # noise: the one critical alert is enough.
+  - source_matchers: [alertname="SentryDown"]
+    target_matchers: [severity=~"warning|critical"]
+    equal: [node]

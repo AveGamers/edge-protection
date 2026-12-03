@@ -1,0 +1,14 @@
+[Unit]
+Description=edge-protection firewall watchdog every 30s
+Documentation=file:///usr/local/sbin/fw-guard.sh
+
+[Timer]
+# Start early so a guard still armed at reboot acts quickly.
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+# No Persistent=true: the guard state lives in /run and is gone after a reboot
+# anyway. A reboot is itself the rollback.
+
+[Install]
+WantedBy=timers.target

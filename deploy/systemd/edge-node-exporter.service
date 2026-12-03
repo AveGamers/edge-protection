@@ -1,0 +1,34 @@
+[Unit]
+Description=edge-protection node exporter (system metrics)
+Documentation=https://github.com/prometheus/node_exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=node-exporter
+Group=node-exporter
+Type=simple
+# Bind to loopback: system metrics are not public. Prometheus scrapes locally.
+#
+# Since node_exporter 1.x the netdev collector reads interface counters via
+# netlink, no longer from /proc/net/dev. Without AF_NETLINK below it fails
+# silently (collector_success=0) and byte/packet metrics are missing entirely.
+ExecStart=/usr/bin/prometheus-node-exporter \
+    --web.listen-address=127.0.0.1:9100 \
+    --collector.netdev \
+    --collector.netclass \
+    --no-collector.wifi \
+    --no-collector.hwmon
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

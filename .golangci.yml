@@ -1,0 +1,66 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - nilerr
+    - revive
+    - unconvert
+    - unparam
+    - wastedassign
+
+  settings:
+    gosec:
+      # These rules only fire on reviewed, intentional spots, not on user input:
+      #   G304/G204/G703: paths/subprocesses from operator config (Apply, cscli, nft)
+      #   G301/G302/G306: config files must be readable by the service users
+      #   G115:           reviewed integer conversions (kernel time, sizes)
+      #   G124:           secure cookie can be disabled on purpose (local HTTP testing)
+      #   G704/G710:      Prometheus URL is a start flag; OIDC redirect is guarded by safeReturn
+      #   G101:           "edge-protection" is a bouncer name, not a secret
+      #   G117:           OIDC client secret is persisted server-side on purpose
+      #   G118:           background goroutine with its own lifecycle
+      excludes:
+        - G304
+        - G204
+        - G703
+        - G301
+        - G302
+        - G306
+        - G115
+        - G124
+        - G704
+        - G710
+        - G101
+        - G117
+        - G118
+        - G104  # duplicates errcheck (cleanup calls are excluded below)
+    revive:
+      rules:
+        - name: exported
+          # Exported identifiers in internal/ are only used by this project;
+          # requiring a doc comment on each would be noise.
+          disabled: true
+
+  exclusions:
+    rules:
+      # Tests build malformed input on purpose and ignore helper errors; the
+      # strict linters add nothing there.
+      - path: _test\.go
+        linters: [gosec, unparam, errcheck, errorlint]
+      # Error strings may start with a capital letter (proper nouns, acronyms).
+      - linters: [staticcheck]
+        text: "ST1005:"
+      # Conventionally ignored returns: resource cleanup (Close/Flush),
+      # best-effort removal (Remove) and terminal output (Fprint*).
+      - linters: [errcheck]
+        text: 'Error return value of `([^`]*\.)?(Close|Flush|Remove|Fprint[a-z]*)` is not checked'
+
+formatters:
+  enable: [gofmt]

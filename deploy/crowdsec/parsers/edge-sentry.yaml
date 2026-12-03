@@ -1,0 +1,21 @@
+# Parser: edge-sentry hostile-verdict events (JSON lines).
+#
+# Each line looks like:
+#   {"time":"...","level":"INFO","msg":"verdict","client_ip":"1.2.3.4","verdict":"unknown-host"}
+#
+# The parser lifts client_ip into evt.Meta.source_ip — the field scenarios group
+# by — and records the verdict so a later scenario or a dashboard can tell scans
+# from floods.
+onsuccess: next_stage
+name: edge-protection/edge-sentry-logs
+description: "Parse edge-sentry hostile-verdict events"
+filter: "evt.Line.Labels.type == 'edge-sentry'"
+statics:
+  - meta: log_type
+    value: edge-sentry
+  - meta: source_ip
+    expression: "JsonExtract(evt.Line.Raw, 'client_ip')"
+  - meta: edge_verdict
+    expression: "JsonExtract(evt.Line.Raw, 'verdict')"
+  - target: evt.StrTime
+    expression: "JsonExtract(evt.Line.Raw, 'time')"

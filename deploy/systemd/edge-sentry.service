@@ -1,0 +1,70 @@
+[Unit]
+Description=edge-protection layer-7 admission proxy
+Documentation=file:///etc/edge-protection/sentry.yml
+After=network-online.target edge-xdp.service
+Wants=network-online.target
+# gate must be running before the sentry forwards connections to it.
+After=gate.service
+Requires=gate.service
+# edged writes the protection gate and posture files the sentry follows.
+After=edged.service
+Wants=edged.service
+
+[Service]
+Type=simple
+User=edge-sentry
+Group=edge-sentry
+
+# Validate the configuration before starting. A broken route table should
+# prevent the service from starting at all, rather than send it into a restart
+# loop while port 25565 stays unserved.
+ExecStartPre=/usr/local/sbin/edge-sentry --config /etc/edge-protection/sentry.yml --check
+ExecStart=/usr/local/sbin/edge-sentry --config /etc/edge-protection/sentry.yml \
+    --protection-gate /run/edge-protection/protection-gate.json \
+    --posture /run/edge-protection/posture.json \
+    --event-log /var/log/edge-sentry/events.log
+
+# SIGHUP re-reads the route table without dropping players.
+ExecReload=/bin/kill -HUP $MAINPID
+# Shutdown closes live sessions at once; no need to wait for the default 90s.
+TimeoutStopSec=15
+
+Restart=always
+RestartSec=2
+
+# Port 25565 is above 1024, so binding needs no privileges. The service does
+# need access to the pinned BPF maps to write suspicious addresses into the
+# blocklist.
+AmbientCapabilities=CAP_BPF
+CapabilityBoundingSet=CAP_BPF
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallFilter=@system-service @privileged
+SystemCallErrorNumber=EPERM
+
+# bpffs must stay writable, otherwise the blocklist cannot be maintained.
+# ProtectSystem=strict would otherwise make everything outside read-only.
+ReadWritePaths=/sys/fs/bpf/edge-protection
+
+# /var/log/edge-sentry holds the CrowdSec event log, created by systemd with
+# the service user as owner. CrowdSec reads it (world-readable is enough; 0640
+# with group adm would be stricter, but the directory mode suffices here).
+LogsDirectory=edge-sentry
+LogsDirectoryMode=0755
+
+# A proxy holds two descriptors per player plus headroom. The default of 1024
+# would be exhausted after 500 players.
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target

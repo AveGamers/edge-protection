@@ -1,0 +1,118 @@
+# edge-protection — alerting rules
+#
+# Few but meaningful alerts. Each one answers "does someone need to look at this
+# now?" with yes; noise only trains people to ignore alerts.
+
+groups:
+  - name: edge-availability
+    rules:
+      - alert: SentryDown
+        # The admission proxy is the core of the data path. If its scrape target
+        # is gone, either the service or the node is dead.
+        expr: up{job="edge"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "edge-sentry on {{ $labels.node }} unreachable"
+          description: "The sentry metrics target has not responded for a minute. Players may no longer get through."
+
+      - alert: XDPScrapeError
+        # The exporter could not read the BPF maps. The filter itself may still
+        # run, but we are blind, and being blind with an enforcing filter is
+        # dangerous.
+        expr: edge_xdp_scrape_error == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "XDP maps on {{ $labels.node }} unreadable"
+          description: "The exporter cannot reach the BPF maps. Check the filter: edgectl xdp status"
+
+  - name: edge-traffic
+    rules:
+      - alert: HighDropRate
+        # A sudden rise in the drop rate means either an attack (the filter is
+        # working) or a limit that is too tight and hits real players. You want
+        # to see both.
+        expr: |
+          sum(rate(edge_xdp_packets_total{outcome="dropped"}[5m]))
+            /
+          clamp_min(sum(rate(edge_xdp_packets_total{outcome="passed"}[5m])), 1)
+            > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High XDP drop rate on {{ $labels.node }}"
+          description: "Over 20% of packets are being dropped. Attack or a limit that is too tight; edgectl xdp events --drops shows which."
+
+      - alert: SentryBackendFailing
+        # The sentry cannot reach the backend. The MOTD still comes from the
+        # cache, but nobody can join anymore.
+        expr: rate(edge_sentry_connections_total{verdict="backend_fail"}[5m]) > 0.1
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "edge-sentry cannot reach the backend ({{ $labels.node }})"
+          description: "Connection attempts to the backend are failing. Check gate and the tunnel."
+
+      - alert: SentryBlockingSpike
+        # The sentry pushes an unusual number of addresses into the blocklist.
+        # Expected during a real attack; otherwise a sign of an overly
+        # aggressive rule.
+        expr: rate(edge_sentry_blocked_total[5m]) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many blocks by edge-sentry ({{ $labels.node }})"
+          description: "The sentry is blocking more than 30 addresses per minute. Attack or a scoring threshold that is too strict."
+
+  - name: edge-tunnel
+    rules:
+      - alert: WireGuardPeerStale
+        # No handshake anymore: the tunnel to the backend is dead. wg0 carries all
+        # backend traffic on this edge, so a dead peer means players no longer
+        # get through.
+        expr: edge_wg_peer_healthy == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "WireGuard peer on {{ $labels.node }} has no handshake"
+          description: "Peer {{ $labels.peer }} on {{ $labels.device }} has had no handshake for over two minutes. Check the tunnel and the remote end."
+
+      - alert: WireGuardExporterDown
+        expr: edge_wg_scrape_error == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WireGuard exporter on {{ $labels.node }} cannot read"
+          description: "The exporter cannot reach the WireGuard data. Check CAP_NET_ADMIN and the kernel module."
+
+  - name: edge-system
+    rules:
+      - alert: DiskFillingUp
+        # Observability eats disk. Warn early, before it fills up and Prometheus
+        # or journald die.
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low disk space on {{ $labels.node }}"
+          description: "Under 15% free on /. Check Prometheus/Loki retention."
+
+      - alert: MemoryPressure
+        expr: |
+          (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low free memory on {{ $labels.node }}"
+          description: "Under 10% RAM free. Node memory is limited; keep an eye on the observability stack."

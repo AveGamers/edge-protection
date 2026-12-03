@@ -1,0 +1,17 @@
+[Unit]
+Description=edge-protection firewall watchdog (commit/confirm)
+Documentation=file:///usr/local/sbin/fw-guard.sh
+# Without nftables the rollback is pointless.
+After=nftables.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fw-guard.sh check
+
+# The watchdog must be able to change the firewall, hence deliberately no
+# ProtectSystem=strict. The other restrictions remain.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelTunables=false
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6

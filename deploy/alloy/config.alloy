@@ -1,0 +1,46 @@
+// Alloy — the log shipper. Reads the journal of every service plus the two
+// security-relevant files, labels them, and pushes to the local Loki.
+//
+// Kept lean on purpose: no metrics scraping (Prometheus does that), no remote
+// endpoints, just tail-and-forward on loopback.
+
+loki.write "default" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+}
+
+// --- systemd journal: all services (edged, edge-sentry, gate, caddy, crowdsec…)
+
+loki.relabel "journal" {
+  forward_to = []
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.source.journal "journal" {
+  max_age       = "12h"
+  relabel_rules = loki.relabel.journal.rules
+  forward_to    = [loki.write.default.receiver]
+  labels        = { job = "systemd-journal" }
+}
+
+// --- edge-sentry hostile-verdict events (JSON lines; also feeds CrowdSec)
+
+loki.source.file "edge_sentry_events" {
+  targets    = [{ __path__ = "/var/log/edge-sentry/events.log", job = "edge-sentry-events" }]
+  forward_to = [loki.write.default.receiver]
+}
+
+// --- Caddy access log (present once web access logging is enabled)
+
+loki.source.file "caddy_access" {
+  targets    = [{ __path__ = "/var/log/caddy/access.log", job = "caddy-access" }]
+  forward_to = [loki.write.default.receiver]
+}

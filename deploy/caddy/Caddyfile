@@ -1,0 +1,21 @@
+# edge-protection — Caddy
+#
+# edged renders everything Caddy serves (the dashboard and every HTTP service,
+# each with its certificate settings) into /etc/edge-protection/caddy/edge.caddy.
+{
+	# The admin API returns the full config, credentials included, so it is a
+	# socket only the caddy user can reach instead of a loopback port.
+	admin unix//run/caddy/admin.sock
+	# The internal CA serves browsers that accept it once; the host's own
+	# trust store stays untouched (Caddy runs unprivileged anyway).
+	skip_install_trust
+	# The dashboard answers on any IP with an internal certificate; edged
+	# allows on-demand certificates for IP addresses only.
+	on_demand_tls {
+		ask http://127.0.0.1:8080/api/caddy/ask
+	}
+}
+
+# A glob, so Caddy still starts before edged has written the file on a fresh
+# install; edged's temp files (*.tmp) never match.
+import /etc/edge-protection/caddy/*.caddy

@@ -1,0 +1,53 @@
+# edge-protection — Prometheus
+#
+# Deliberately lean: the node's RAM is shared between datapath and
+# observability, so scrape targets and intervals are kept minimal.
+#
+# Retention is set via the systemd override (--storage.tsdb.retention.time and
+# --storage.tsdb.retention.size), not here; see monitoring-setup.sh.
+
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    node: edge-01
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [127.0.0.1:9093]
+
+scrape_configs:
+  # edge-sentry exports its own counters AND those of the XDP filter: one scrape
+  # target for both, since the sentry holds the map handles anyway.
+  - job_name: edge
+    static_configs:
+      - targets: [127.0.0.1:9101]
+
+  # System metrics (CPU, RAM, disk, network interfaces including RX drops).
+  - job_name: node
+    static_configs:
+      - targets: [127.0.0.1:9100]
+
+  # WireGuard tunnel status. Separate exporter with CAP_NET_ADMIN so the sentry
+  # does not need that capability.
+  - job_name: wireguard
+    static_configs:
+      - targets: [127.0.0.1:9102]
+
+  # Latency probe: TCP state of the Java sessions (player and backend side)
+  # plus WG RTT, measured every second. Shows where high pings originate.
+  - job_name: latency-probe
+    scrape_interval: 5s
+    static_configs:
+      - targets: [127.0.0.1:9103]
+
+  # Prometheus scraping itself: costs almost nothing and shows whether scrapes
+  # run at all.
+  - job_name: prometheus
+    static_configs:
+      - targets: [127.0.0.1:9090]

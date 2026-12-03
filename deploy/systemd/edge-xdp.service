@@ -1,0 +1,43 @@
+[Unit]
+Description=edge-protection XDP filter
+Documentation=file:///usr/local/sbin/xdp-bootstrap.sh
+# The interface must exist and be configured before the filter is attached.
+After=network-online.target
+Wants=network-online.target
+# Before the services the filter protects.
+Before=gate.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=EDGE_XDP_CONF=/etc/edge-protection/xdp.conf
+ExecStart=/usr/local/sbin/xdp-bootstrap.sh
+# Reload swaps in the installed program atomically and keeps the maps (and
+# so the blocklist); updates use it. Start and reload leave the filter in
+# dry-run, so a running edged is restarted to reopen the maps, resync the port
+# policies and restore the protection level. --no-block: edged is ordered
+# after this unit, waiting would deadlock.
+ExecReload=/usr/local/sbin/xdp-bootstrap.sh
+ExecReload=-/usr/bin/systemctl --no-block try-restart edged.service
+ExecStartPost=-/usr/bin/systemctl --no-block try-restart edged.service
+# Unload from the interface the bootstrap attached to (IFACE in xdp.conf).
+ExecStop=/bin/bash -c 'if [ -r "$${EDGE_XDP_CONF}" ]; then . "$${EDGE_XDP_CONF}"; fi; exec /usr/local/sbin/edgectl xdp unload -i "$${IFACE:-eth0}"'
+
+# Deliberately NO --purge on stop: blocklist and rate-limit state are
+# operational data, not garbage. Restarting the service must not wipe the slate
+# for an attacker.
+
+# Needs kernel access to load BPF and attach to the NIC, so ProtectSystem=strict
+# is ruled out; everything else stays restricted.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+# CAP_CHOWN because xdp-bootstrap.sh hands the pinned maps to group
+# edge-sentry. Without it chgrp fails even as root, and the sentry gets
+# "permission denied" after every boot and delivers no XDP metrics.
+AmbientCapabilities=CAP_BPF CAP_NET_ADMIN CAP_PERFMON CAP_SYS_RESOURCE CAP_CHOWN
+CapabilityBoundingSet=CAP_BPF CAP_NET_ADMIN CAP_PERFMON CAP_SYS_RESOURCE CAP_CHOWN
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

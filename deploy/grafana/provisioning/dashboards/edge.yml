@@ -1,0 +1,19 @@
+# edge-protection — dashboard provider
+#
+# Loads the versioned dashboards from the repo. editable: false because the
+# dashboards come from Git; changes belong there, not in the Grafana database
+# where they would be lost on the next deploy.
+
+apiVersion: 1
+
+providers:
+  - name: edge-protection
+    orgId: 1
+    folder: Edge Protection
+    type: file
+    disableDeletion: true
+    editable: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

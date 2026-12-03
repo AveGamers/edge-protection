@@ -1,0 +1,144 @@
+# edge-protection — edge-sentry
+#
+# Copy to /etc/edge-protection/sentry.yml and adjust.
+# Validate with: edge-sentry --config <file> --check
+#
+# edged generates this file from the service registry.
+
+# Public listener. gate sits behind it on loopback.
+listen: "[::]:25565"
+
+# ---------------------------------------------------------------------------
+# Routes
+#
+# A hostname that matches no route is REJECTED, not forwarded to an arbitrary
+# backend. A catch-all route "*" is deliberately not configurable: it would
+# pass every made-up hostname through to the production backend.
+#
+# Connections via the raw IP work by listing the IP as a hostname; that is what
+# appears in the handshake on a direct connection.
+#
+# Exact matches take precedence over wildcards.
+#
+# IMPORTANT: all routes point to gate (127.0.0.1:25566), not directly to the
+# origins. The split of responsibilities is deliberate:
+#
+#   edge-sentry  decides WHO gets through (allowlist, rate limits, cache)
+#   gate         decides WHERE it goes (backend selection, fallbacks)
+#
+# The hostnames are still listed individually because the sentry builds its
+# allowlist and status cache on them: it must know which names are valid, even
+# if it forwards all of them to the same place.
+#
+# proxyProtocol: true is mandatory. Without the header gate would see every
+# player as 127.0.0.1 and pass that on to Velocity.
+# ---------------------------------------------------------------------------
+routes:
+  - hosts:
+      - example.com
+      - mc.example.com
+      - "*.play.example.com"
+      # Direct connections via the edge address
+      - 192.0.2.10
+      # The web interface hostname does NOT belong here: it points to Caddy
+      # (443), not to Minecraft.
+    backend: "127.0.0.1:25566"
+    proxyProtocol: true
+
+timeouts:
+  # How long a client may take for its handshake. This is the Slowloris brake:
+  # without it a client holds a connection open indefinitely by sending
+  # nothing.
+  handshake: 5s
+
+  # Connection setup to the backend.
+  backend: 5s
+
+  # Upper bound for a play session. 0 disables it. Set generously: this is a
+  # safety net against immortal connections, not a game rule.
+  session: 12h
+
+# ---------------------------------------------------------------------------
+# Limits, each per client address
+#
+# Status and login have separate budgets, and that is the key point: a ping
+# flood must not use up the quota real players need to connect. That would be
+# the attack.
+#
+# burst is the reserve a new source has immediately; rate is the refill per
+# second. New sources start with a full reserve: a player must not be punished
+# for showing up for the first time.
+# ---------------------------------------------------------------------------
+limits:
+  # A client pings once when opening the server list and again on refresh. 2/s
+  # with a reserve of 20 is plenty and still throttles any flood.
+  statusRate: 2
+  statusBurst: 20
+
+  # Joins are rare. Anyone trying more often is either a bot or stuck in a
+  # reconnect loop.
+  loginRate: 1
+  loginBurst: 10
+
+  # Concurrent connections per address. Beware of CGNAT: many players share one
+  # address there. 0 disables the limit.
+  maxPerSource: 32
+
+# ---------------------------------------------------------------------------
+# Status cache
+#
+# The most valuable single filter. A status ping is anonymous, needs no login
+# and can be sent at any time, which makes it the cheapest way to generate
+# load. Answered from the cache, the backend never sees it.
+# ---------------------------------------------------------------------------
+statusCache:
+  ttl: 10s
+
+  # How long an expired reply is still served when the backend is unreachable.
+  # Showing players an offline server is worse than a slightly stale MOTD, and
+  # it removes the incentive to hammer the backend exactly when it is already
+  # struggling.
+  staleFor: 2m
+
+# ---------------------------------------------------------------------------
+# Feedback channel into the kernel
+#
+# Addresses that repeatedly misbehave move into the XDP blocklist. A decision
+# in userspace costs a socket, a goroutine and a round trip; in the kernel it
+# costs almost nothing.
+#
+# Do not set after too low: a single bad connection is noise (a scanner, a
+# misconfigured client, a player on a bad line). Only a pattern is a decision.
+#
+# WARNING: the blocklist drops a source address on ALL ports, SSH included. If
+# you test from your own machine and trigger it, you lock yourself out of the
+# server until the TTL expires.
+#
+# Only broken packets (malformed) count toward a block. Unknown hostnames, rate
+# limit, connection limit and timeouts hit real players (stale DNS, NAT, flaky
+# lines) and do NOT count. IPv6 sources are counted and blocked per /64, unless
+# the /64 contains a neverBlock address.
+# ---------------------------------------------------------------------------
+blocking:
+  enabled: true
+  after: 20
+  for: 1h
+  pinPath: /sys/fs/bpf/edge-protection
+
+  # Addresses and networks that are NEVER blocked.
+  #
+  # Include every management network you administer from, and any monitoring
+  # whose probes could look like abuse. Better one entry too many than being
+  # locked out.
+  neverBlock:
+    - 127.0.0.0/8
+    - ::1/128
+    # Add your own admin IP, otherwise you lock yourself out while testing:
+    # - 198.51.100.7/32
+
+# Prometheus metrics. Bind privately (loopback or management tunnel), never
+# publicly: the counters are attack feedback. Empty disables the endpoint and
+# falls back to the log summary.
+metrics: "127.0.0.1:9101"
+
+logLevel: info

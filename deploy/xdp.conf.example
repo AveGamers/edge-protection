@@ -1,0 +1,85 @@
+# edge-protection — XDP filter, configuration for system start.
+#
+# Copy to /etc/edge-protection/xdp.conf and adjust.
+# Read by xdp-bootstrap.sh as a shell file.
+#
+# edged replaces the port policies with those derived from the registry's
+# enabled services at startup and after every apply, then restores the saved
+# protection level. PORTS below only covers the time until edged is up.
+
+# Interface the filter is attached to.
+IFACE="eth0"
+
+# Attach mode: empty = native with automatic fallback to generic.
+# "native" forces the fast path, "generic" the compatible one.
+MODE=""
+
+# ---------------------------------------------------------------------------
+# Operating mode
+#
+# The filter always boots in dry-run; edged restores the saved protection
+# level (set in the dashboard) after syncing the port policies.
+#
+# Before raising it, check that would-drop stays at zero in normal operation:
+# "edgectl xdp stats --watch 10s" shows the deltas.
+#
+# The RakNet filter can be checked without waiting for real Bedrock players;
+# it is the one filter that would drop every Bedrock player on a wrong magic
+# offset:
+#
+#   bedrock-probe.py <edge> --kind ping      # must raise raknet_validated
+#   bedrock-probe.py <edge> --kind openconn  # other magic offset
+#   bedrock-probe.py <edge> --kind invalid   # must raise raknet_invalid
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Limits, each per source address. 0 disables the limiter.
+#
+# burst should always be >= rate, otherwise traffic within the configured rate
+# is already rejected.
+# ---------------------------------------------------------------------------
+
+# Connection attempts. A real player opens one or two connections; 20/s is
+# generous and still catches every flood.
+SYN_RATE=20
+SYN_BURST=60
+
+# UDP datagrams. Bedrock and Simple Voice Chat send continuously; behind a NAT
+# several players share an address. Start high and tune based on measurements.
+UDP_RATE=600
+UDP_BURST=1800
+
+# ---------------------------------------------------------------------------
+# Flow sampling for traffic analysis
+# ---------------------------------------------------------------------------
+
+# Every Nth accepted packet is reported as a sample. 0 disables sampling
+# entirely, drops included.
+SAMPLE_EVERY=100
+
+# Also report accepted flows. Drops are always reported.
+SAMPLE_PASSES="false"
+
+# ---------------------------------------------------------------------------
+# Drop unknown ports
+#
+# Off by default, for good reason: an allowlist in the XDP layer also drops SSH
+# and any future service as soon as an entry is missing. nftables remains the
+# authority on what is open.
+# ---------------------------------------------------------------------------
+DROP_UNLISTED="false"
+
+# ---------------------------------------------------------------------------
+# Protected ports: "PORT/PROTO FLAGS" (comma-separated flags)
+#
+#   raknet    validate RakNet framing (Minecraft Bedrock only)
+#   syn-rate  apply the SYN limiter
+#   udp-rate  apply the UDP limiter
+#
+# Ports not listed pass to the stack unchanged.
+# ---------------------------------------------------------------------------
+PORTS=(
+    "25565/tcp syn-rate"          # Minecraft Java -> gate
+    "19132/udp raknet,udp-rate"   # Minecraft Bedrock
+    # "24454/udp udp-rate"        # e.g. Simple Voice Chat - NOT RakNet
+)

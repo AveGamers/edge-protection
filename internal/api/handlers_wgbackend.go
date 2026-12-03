@@ -1,0 +1,153 @@
+package api
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"strconv"
+
+	"github.com/AveGamers/edge-protection/internal/wg"
+)
+
+// wgBackendRequest asks for a tunnel to one backend: the edge's tunnel address
+// with its network (the backend gets the next address), the listen port and
+// the host the backend dials.
+type wgBackendRequest struct {
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Port     uint16 `json:"port"`
+	Endpoint string `json:"endpoint"`
+}
+
+type wgBackendResponse struct {
+	PublicKey      string `json:"publicKey"`
+	BackendAddress string `json:"backendAddress"`
+	BackendConfig  string `json:"backendConfig"`
+}
+
+var hostnameRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+
+// backendTunnel renders both ends of an edge-to-backend tunnel. The backend
+// routes only traffic from its tunnel address (the replies to clients DNAT
+// sent it) back through the edge, so clients keep their real address and the
+// backend's own traffic keeps its normal route. The backend's private key is
+// not stored on the edge.
+//
+// shortcut: IPv4 tunnel addresses only and a fixed routing table on the backend,
+// so one backend reaches one edge; widen when a backend needs several edges.
+func backendTunnel(req wgBackendRequest) (edge string, resp wgBackendResponse, err error) {
+	p, err := netip.ParsePrefix(req.Address)
+	if err != nil || !p.Addr().Is4() || p.Bits() < 8 || p.Bits() > 30 {
+		return "", resp, fmt.Errorf("tunnel address must be an IPv4 address with its network, e.g. 10.66.0.1/24")
+	}
+	self := p.Addr()
+	peer := self.Next()
+	if self == p.Masked().Addr() || !p.Contains(peer) || !p.Contains(peer.Next()) {
+		return "", resp, fmt.Errorf("%s leaves no room for the backend's address in its network", req.Address)
+	}
+	if a, err := netip.ParseAddr(req.Endpoint); (err != nil || a.Zone() != "") && !hostnameRE.MatchString(req.Endpoint) {
+		return "", resp, fmt.Errorf("endpoint must be this server's public address or hostname")
+	}
+	port := req.Port
+	if port == 0 {
+		port = 51820
+	}
+	edgeKey, err := wg.GenerateKeyPair()
+	if err != nil {
+		return "", resp, err
+	}
+	backendKey, err := wg.GenerateKeyPair()
+	if err != nil {
+		return "", resp, err
+	}
+	psk, err := wg.GeneratePresharedKey()
+	if err != nil {
+		return "", resp, err
+	}
+
+	edge = fmt.Sprintf(`[Interface]
+PrivateKey = %s
+Address = %s
+ListenPort = %d
+
+# backend %s
+[Peer]
+PublicKey = %s
+PresharedKey = %s
+AllowedIPs = %s/32
+`, edgeKey.Private, p, port, peer, backendKey.Public, psk, peer)
+
+	backend := fmt.Sprintf(`# WireGuard tunnel to the edge. Save as /etc/wireguard/edge.conf, then run:
+#   systemctl enable --now wg-quick@edge
+[Interface]
+PrivateKey = %[1]s
+Address = %[2]s/%[3]d
+# Only replies from the tunnel address go back through the edge, so players
+# keep their real address and this server's own traffic its normal route.
+Table = 51820
+PostUp = ip rule add from %[2]s table 51820
+PreDown = ip rule del from %[2]s table 51820
+
+[Peer]
+PublicKey = %[4]s
+PresharedKey = %[5]s
+Endpoint = %[6]s
+AllowedIPs = 0.0.0.0/0
+PersistentKeepalive = 25
+`, backendKey.Private, peer, p.Bits(), edgeKey.Public, psk, net.JoinHostPort(req.Endpoint, strconv.Itoa(int(port))))
+
+	return edge, wgBackendResponse{PublicKey: edgeKey.Public, BackendAddress: peer.String(), BackendConfig: backend}, nil
+}
+
+// handleWGBackendNew creates a tunnel interface for one backend and returns
+// the config to paste on the backend, once.
+func (s *Server) handleWGBackendNew(w http.ResponseWriter, r *http.Request) {
+	if s.wgUnavailable(w) {
+		return
+	}
+	var req wgBackendRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	edge, resp, err := backendTunnel(req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	free := func() error { return s.tunnelNetworkFree(netip.MustParsePrefix(req.Address).Masked()) }
+	if _, ok := s.createTunnel(w, r, req.Name, edge, free); ok {
+		writeJSON(w, http.StatusOK, resp)
+	}
+}
+
+// tunnelNetworkFree rejects a tunnel network that overlaps an address on this
+// server or another tunnel's: the kernel would route the backend elsewhere.
+func (s *Server) tunnelNetworkFree(p netip.Prefix) error {
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			if ip, ok := netip.AddrFromSlice(n.IP); ok {
+				ones, _ := n.Mask.Size()
+				if q := netip.PrefixFrom(ip.Unmap(), ones); q.Overlaps(p) {
+					return fmt.Errorf("%s overlaps %s, already used on this server", p, q)
+				}
+			}
+		}
+	}
+	names, _ := s.wg.ListConfigs()
+	for _, name := range names {
+		text, err := s.wg.ReadConfig(name)
+		if err != nil {
+			continue
+		}
+		for _, q := range wg.Addresses(text) {
+			if q.Overlaps(p) {
+				return fmt.Errorf("%s overlaps tunnel %s (%s)", p, name, q)
+			}
+		}
+	}
+	return nil
+}

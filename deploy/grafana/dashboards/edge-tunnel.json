@@ -1,0 +1,111 @@
+{
+  "uid": "edge-tunnel",
+  "title": "Edge Protection — Tunnel",
+  "tags": ["edge-protection"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Tunnel healthy",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "min(edge_wg_device_up)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "mappings": [{ "type": "value", "options": { "1": { "text": "OK", "color": "green" }, "0": { "text": "DEGRADED", "color": "red" } } }], "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] } } },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" },
+      "description": "Green when every peer has a fresh handshake."
+    },
+    {
+      "type": "stat",
+      "title": "Peers",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(edge_wg_device_peers)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "color": { "mode": "fixed", "fixedColor": "blue" } } },
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Received total",
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(edge_wg_peer_rx_bytes_total)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "fixed", "fixedColor": "purple" } } },
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Sent total",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(edge_wg_peer_tx_bytes_total)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "fixed", "fixedColor": "purple" } } },
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "type": "timeseries",
+      "title": "Handshake age per peer",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "time() - edge_wg_peer_last_handshake_seconds", "legendFormat": "{{device}} / {{peer}}", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "fillOpacity": 10, "showPoints": "never", "thresholdsStyle": { "mode": "line" } },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 180 }] }
+        }
+      },
+      "description": "Seconds since the last handshake. WireGuard rekeys about every two minutes under load; above 180s (red line) the peer counts as dead."
+    },
+    {
+      "type": "timeseries",
+      "title": "Throughput per peer",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "rate(edge_wg_peer_rx_bytes_total[5m]) * 8", "legendFormat": "▼ {{peer}}", "refId": "A" },
+        { "expr": "rate(edge_wg_peer_tx_bytes_total[5m]) * 8", "legendFormat": "▲ {{peer}}", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bps", "custom": { "drawStyle": "line", "fillOpacity": 10, "showPoints": "never" } } },
+      "description": "Bit/s through the tunnel, per peer and direction. This is all the scrubbed backend traffic."
+    },
+    {
+      "type": "table",
+      "title": "Peer overview",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "edge_wg_peer_healthy", "format": "table", "instant": true, "refId": "A" },
+        { "expr": "time() - edge_wg_peer_last_handshake_seconds", "format": "table", "instant": true, "refId": "B" },
+        { "expr": "edge_wg_peer_rx_bytes_total", "format": "table", "instant": true, "refId": "C" },
+        { "expr": "edge_wg_peer_tx_bytes_total", "format": "table", "instant": true, "refId": "D" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "__name__": true, "job": true, "instance": true },
+            "renameByName": {
+              "device": "Interface", "peer": "Peer (Public Key)",
+              "Value #A": "Healthy", "Value #B": "Handshake age (s)",
+              "Value #C": "RX (Bytes)", "Value #D": "TX (Bytes)"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Healthy" }, "properties": [{ "id": "mappings", "value": [{ "type": "value", "options": { "1": { "text": "✓", "color": "green" }, "0": { "text": "✗", "color": "red" } } }] }, { "id": "custom.cellOptions", "value": { "type": "color-text" } }] },
+          { "matcher": { "id": "byName", "options": "RX (Bytes)" }, "properties": [{ "id": "unit", "value": "bytes" }] },
+          { "matcher": { "id": "byName", "options": "TX (Bytes)" }, "properties": [{ "id": "unit", "value": "bytes" }] },
+          { "matcher": { "id": "byName", "options": "Handshake age (s)" }, "properties": [{ "id": "unit", "value": "s" }] }
+        ]
+      }
+    }
+  ]
+}

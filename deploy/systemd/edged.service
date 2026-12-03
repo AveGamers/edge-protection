@@ -1,0 +1,63 @@
+[Unit]
+Description=edge-protection control plane (API + web interface)
+Documentation=file:///etc/edge-protection
+After=network-online.target edge-xdp.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The control plane manages the firewall, WireGuard and the XDP filter, so it
+# deliberately holds the privileges the data-path services lack. It binds to
+# loopback only; only Caddy is visible externally.
+ExecStart=/usr/local/sbin/edged \
+    --listen 127.0.0.1:8080 \
+    --state /var/lib/edge-protection \
+    --grafana http://127.0.0.1:3000 \
+    $EDGE_ARGS
+# Addresses that must never be blocked are set in the dashboard under
+# Settings → Node → Admin networks. EDGE_ARGS is reserved for flags the
+# installer writes (cookies.conf); a second drop-in setting it would replace them.
+Restart=always
+RestartSec=3
+
+# CAP_BPF for the XDP maps, CAP_NET_ADMIN for WireGuard and the firewall.
+# CAP_CHOWN/CAP_FOWNER so the apply can write the rendered configs with the
+# right group (sentry.yml root:edge-sentry, gate root:gate).
+# CAP_DAC_OVERRIDE because /etc/gate belongs to user "gate": root without DAC
+# override may not write in a directory owned by someone else. The writable
+# area stays limited to the listed paths by ProtectSystem=strict + ReadWritePaths.
+AmbientCapabilities=CAP_BPF CAP_NET_ADMIN CAP_PERFMON CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
+CapabilityBoundingSet=CAP_BPF CAP_NET_ADMIN CAP_PERFMON CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE
+
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+# /run/edge-protection holds the gate files edge-sentry reads and the firewall
+# watchdog state. It lives outside the private state dir (0700) so the sentry
+# user can read the gate files.
+RuntimeDirectory=edge-protection
+RuntimeDirectoryMode=0755
+# Kept across edged restarts: it also holds the firewall watchdog state, and an
+# armed guard must survive a control-plane restart while unconfirmed rules
+# are still live. A reboot clears it, which is itself the rollback.
+RuntimeDirectoryPreserve=yes
+# /etc/edge-protection and /etc/gate are writable so the apply pipeline can
+# render the sentry and gate configs in place before restarting them.
+# /var/backups is writable because the firewall apply runs backup.sh (the
+# watchdog rolls back to that backup) before touching the ruleset.
+# /etc/crowdsec and /var/lib/crowdsec are optional (only present with
+# protection features). The '-' prefix makes systemd ignore them when missing;
+# otherwise the mount namespace fails (status 226/NAMESPACE) on a node without
+# CrowdSec.
+# /etc/wireguard is writable so the tunnel editor can create/edit/delete the
+# wg-quick .conf files; edged applies them with wg/wg-quick as subprocesses
+# (which only touch the kernel + /etc/wireguard, both already permitted here).
+ReadWritePaths=/var/lib/edge-protection -/sys/fs/bpf/edge-protection /etc/edge-protection /etc/gate /etc/nftables.conf /etc/wireguard /var/backups/edge-protection -/etc/crowdsec -/var/lib/crowdsec -/etc/prometheus
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

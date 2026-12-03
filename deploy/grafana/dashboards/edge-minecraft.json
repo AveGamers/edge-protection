@@ -1,0 +1,107 @@
+{
+  "uid": "edge-minecraft",
+  "title": "Edge Protection — Minecraft L7",
+  "tags": ["edge-protection"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "node",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": "label_values(edge_sentry_blocked_total, node)",
+        "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Ping cache hit rate",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(edge_sentry_status_total{source=\"cached\",node=\"$node\"}[5m])) / clamp_min(sum(rate(edge_sentry_status_total{node=\"$node\"}[5m])), 1)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1, "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 0.5 }, { "color": "green", "value": 0.9 }] } } },
+      "options": { "colorMode": "background", "graphMode": "area", "textMode": "value" },
+      "description": "Share of status pings answered from the local cache. High is good: these pings never reach the backend."
+    },
+    {
+      "type": "stat",
+      "title": "Pings cached /s",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(edge_sentry_status_total{source=\"cached\",node=\"$node\"}[5m]))", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 1, "color": { "mode": "fixed", "fixedColor": "green" } } },
+      "options": { "colorMode": "value", "graphMode": "area", "textMode": "value" },
+      "description": "Ping load kept away from the backend."
+    },
+    {
+      "type": "stat",
+      "title": "Active blocks by sentry",
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(increase(edge_sentry_blocked_total{node=\"$node\"}[1h]))", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 5 }, { "color": "red", "value": 50 }] } } },
+      "options": { "colorMode": "background", "graphMode": "area", "textMode": "value" },
+      "description": "Addresses pushed into the XDP blocklist in the last hour."
+    },
+    {
+      "type": "stat",
+      "title": "Backend reachable",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "clamp_max(1 - sum(rate(edge_sentry_connections_total{verdict=\"backend_fail\",node=\"$node\"}[5m])), 1)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "mappings": [{ "type": "value", "options": { "1": { "text": "OK", "color": "green" } } }, { "type": "range", "options": { "from": -1000, "to": 0.999, "result": { "text": "ERROR", "color": "red" } } }], "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] } } },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" },
+      "description": "Red as soon as connection attempts to the backend fail."
+    },
+    {
+      "type": "timeseries",
+      "title": "Status pings: cache vs. backend",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(edge_sentry_status_total{source=\"cached\",node=\"$node\"}[5m]))", "legendFormat": "from cache", "refId": "A" },
+        { "expr": "sum(rate(edge_sentry_status_total{source=\"fetched\",node=\"$node\"}[5m]))", "legendFormat": "fetched from backend", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "drawStyle": "line", "fillOpacity": 30, "stacking": { "mode": "normal" }, "showPoints": "never" } } },
+      "description": "The status cache at a glance: almost everything should be green (cache); only occasionally does the sentry fetch fresh from the backend."
+    },
+    {
+      "type": "timeseries",
+      "title": "Connections by verdict",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (verdict) (rate(edge_sentry_connections_total{node=\"$node\",verdict!=\"accepted\"}[5m]))", "legendFormat": "{{verdict}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "cps", "custom": { "drawStyle": "line", "fillOpacity": 10, "showPoints": "never" } } },
+      "description": "forwarded = joins let through. unknown_host, malformed, rate_limited, timeout, too_many_conns, backend_fail = the different rejection reasons."
+    },
+    {
+      "type": "timeseries",
+      "title": "Forwarded joins",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(edge_sentry_connections_total{verdict=\"forwarded\",node=\"$node\"}[5m]))", "legendFormat": "Joins/s", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "cps", "custom": { "drawStyle": "line", "fillOpacity": 20, "showPoints": "never", "gradientMode": "opacity" }, "color": { "mode": "fixed", "fixedColor": "green" } } },
+      "description": "Player connections actually passed on to gate."
+    },
+    {
+      "type": "timeseries",
+      "title": "Rejections in detail",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(edge_sentry_connections_total{verdict=\"unknown_host\",node=\"$node\"}[5m]))", "legendFormat": "unknown host", "refId": "A" },
+        { "expr": "sum(rate(edge_sentry_connections_total{verdict=\"rate_limited\",node=\"$node\"}[5m]))", "legendFormat": "rate-limited", "refId": "B" },
+        { "expr": "sum(rate(edge_sentry_connections_total{verdict=\"malformed\",node=\"$node\"}[5m]))", "legendFormat": "malformed", "refId": "C" },
+        { "expr": "sum(rate(edge_sentry_connections_total{verdict=\"timeout\",node=\"$node\"}[5m]))", "legendFormat": "timeout (slowloris)", "refId": "D" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "cps", "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" }, "showPoints": "never" } } },
+      "description": "Why connections fail. unknown_host and malformed are mostly scanners; rate_limited can point to limits that are too tight for real players."
+    }
+  ]
+}

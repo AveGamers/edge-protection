@@ -1,0 +1,8 @@
+# Acquisition: edge-sentry's hostile-verdict event log.
+# edge-sentry writes one JSON object per line for scans, floods, malformed
+# handshakes and slow-loris timeouts (see --event-log). The `type` label routes
+# these lines to the edge-protection/edge-sentry-logs parser.
+filenames:
+  - /var/log/edge-sentry/events.log
+labels:
+  type: edge-sentry

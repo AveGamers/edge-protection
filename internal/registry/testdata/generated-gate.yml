@@ -1,0 +1,16 @@
+config:
+    bind: 127.0.0.1:25566
+    lite:
+        enabled: true
+        routes:
+            - host:
+                - '*.play.example.com'
+                - mc.example.com
+                - play.example.com
+              backend:
+                - 10.200.0.2:25565
+              proxyProtocol: true
+              cachePingTTL: 10s
+    connectionTimeout: 5s
+    readTimeout: 30s
+    proxyProtocol: true

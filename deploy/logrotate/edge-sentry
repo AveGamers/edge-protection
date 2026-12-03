@@ -1,0 +1,14 @@
+# Rotate edge-sentry's CrowdSec event log. It only carries hostile verdicts, so
+# it stays small in normal operation, but a sustained scan can grow it — cap it.
+# copytruncate keeps the file's inode so edge-sentry's open handle keeps writing
+# and CrowdSec's tail is not disrupted by a rename.
+/var/log/edge-sentry/events.log {
+    daily
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    su edge-sentry edge-sentry
+}

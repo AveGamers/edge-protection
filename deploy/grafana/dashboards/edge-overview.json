@@ -1,0 +1,125 @@
+{
+  "uid": "edge-overview",
+  "title": "Edge Protection — Overview",
+  "tags": ["edge-protection"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-3h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "node",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": "label_values(edge_xdp_enforcing, node)",
+        "refresh": 2,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Filter mode",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "edge_xdp_enforcing{node=\"$node\"}", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "Dry run", "color": "yellow" }, "1": { "text": "Enforcing (drops)", "color": "green" } } }
+          ],
+          "color": { "mode": "thresholds" },
+          "thresholds": { "steps": [{ "color": "yellow", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Passed /s",
+      "gridPos": { "h": 4, "w": 5, "x": 4, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(edge_xdp_packets_total{outcome=\"passed\",node=\"$node\"}[5m]))", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "pps", "decimals": 0, "color": { "mode": "fixed", "fixedColor": "blue" } } },
+      "options": { "colorMode": "value", "graphMode": "area", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Drop rate",
+      "gridPos": { "h": 4, "w": 5, "x": 9, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(edge_xdp_packets_total{outcome=\"dropped\",node=\"$node\"}[5m])) / clamp_min(sum(rate(edge_xdp_packets_total{outcome=\"passed\",node=\"$node\"}[5m])), 1)", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit", "decimals": 3,
+          "color": { "mode": "thresholds" },
+          "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 0.05 }, { "color": "red", "value": 0.2 }] }
+        }
+      },
+      "options": { "colorMode": "background", "graphMode": "area", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Blocklist",
+      "gridPos": { "h": 4, "w": 5, "x": 14, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "edge_xdp_blocklist_entries{node=\"$node\"}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "color": { "mode": "fixed", "fixedColor": "purple" } } },
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Ping cache hit rate",
+      "gridPos": { "h": 4, "w": 5, "x": 19, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(edge_sentry_status_total{source=\"cached\",node=\"$node\"}[5m])) / clamp_min(sum(rate(edge_sentry_status_total{node=\"$node\"}[5m])), 1)", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit", "decimals": 1,
+          "color": { "mode": "thresholds" },
+          "thresholds": { "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 0.5 }, { "color": "green", "value": 0.9 }] }
+        }
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "type": "timeseries",
+      "title": "XDP verdicts",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum(rate(edge_xdp_packets_total{outcome=\"passed\",node=\"$node\"}[5m]))", "legendFormat": "passed", "refId": "A" },
+        { "expr": "sum(rate(edge_xdp_packets_total{outcome=\"dropped\",node=\"$node\"}[5m]))", "legendFormat": "dropped", "refId": "B" },
+        { "expr": "sum(rate(edge_xdp_packets_total{outcome=\"would_drop\",node=\"$node\"}[5m]))", "legendFormat": "would-drop (dry run)", "refId": "C" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "pps", "custom": { "drawStyle": "line", "fillOpacity": 10, "showPoints": "never" } } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Drop reasons",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (reason) (rate(edge_xdp_drop_reason_total{node=\"$node\"}[5m]))", "legendFormat": "{{reason}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "pps", "custom": { "drawStyle": "line", "fillOpacity": 30, "stacking": { "mode": "normal" }, "showPoints": "never" } } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Packets by address family",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (family) (rate(edge_xdp_packets_by_family_total{node=\"$node\"}[5m]))", "legendFormat": "{{family}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "pps", "custom": { "drawStyle": "line", "fillOpacity": 10, "showPoints": "never" } } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Sentry connections by verdict",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (verdict) (rate(edge_sentry_connections_total{node=\"$node\",verdict!=\"accepted\"}[5m]))", "legendFormat": "{{verdict}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "cps", "custom": { "drawStyle": "line", "fillOpacity": 10, "showPoints": "never" } } }
+    }
+  ]
+}

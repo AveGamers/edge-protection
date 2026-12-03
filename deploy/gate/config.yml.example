@@ -1,0 +1,22 @@
+# gate (Minekube) — Lite mode, initial configuration.
+#
+# Binds to loopback only: gate sits behind edge-sentry, which terminates the
+# connections and forwards them via PROXY protocol. edged maintains the routes
+# (hostname → origin) from the service registry and writes them here on "Apply"
+# in the dashboard; this template starts gate without real routes so the
+# service runs from the start.
+config:
+  bind: 127.0.0.1:25566
+  lite:
+    enabled: true
+    routes:
+      # Placeholder: gate Lite requires at least one route or the service does
+      # not start. edged overwrites this file on "Apply" in the dashboard with
+      # the real hostname→origin routes. Until then the placeholder points
+      # nowhere, which is harmless while no real players are connected.
+      - host: ["*"]
+        backend: ["127.0.0.1:1"]
+        proxyProtocol: true
+  proxyProtocol: true
+  connectionTimeout: 5s
+  readTimeout: 30s

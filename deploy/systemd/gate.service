@@ -1,0 +1,22 @@
+[Unit]
+Description=Minekube Gate Lite Minecraft TCP Reverse Proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gate
+Group=gate
+WorkingDirectory=/opt/gate
+Environment=GATE_CONFIG=/etc/gate/config.yml
+ExecStart=/usr/local/bin/gate run
+Restart=always
+RestartSec=3
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/opt/gate
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+[Unit]
+Description=edge-protection latency probe (TCP state of the Java sessions + WG RTT)
+Documentation=file:///usr/local/sbin/edge-latency-probe
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Only reads kernel socket state (ss) and pings the backend. ss sees other
+# users' sockets without extra privileges. ping needs CAP_NET_RAW: under
+# NoNewPrivileges the file caps of /usr/bin/ping do not apply, and
+# ping_group_range is locked down on the nodes.
+DynamicUser=true
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+# EDGE_WG_TARGET: an address across the tunnel to ping (e.g. the origin's
+# WireGuard IP), set in /etc/edge-protection/latency-probe.env. Unset disables
+# the tunnel RTT sample; session sampling still runs.
+EnvironmentFile=-/etc/edge-protection/latency-probe.env
+ExecStart=/usr/local/sbin/edge-latency-probe --listen 127.0.0.1:9103 --wg-target "${EDGE_WG_TARGET}"
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
