@@ -137,6 +137,13 @@ healthcheck() {
   sleep 3
   systemctl is-active --quiet edged || return 1
   curl -fsS -o /dev/null "http://127.0.0.1:8080/api/health" || return 1
+  # The data path too: a crash-looping gate or sentry drops every Java player.
+  # Only units that ran before the update count, so a node that was already
+  # broken can still take the release that fixes it.
+  local u
+  for u in $DATA_PATH_UNITS; do
+    systemctl is-active --quiet "$u" || { warn "$u is not running"; return 1; }
+  done
   return 0
 }
 
@@ -157,6 +164,10 @@ mkdir -p "${work}/x"
 tar xzf "${work}/${tar}" -C "${work}/x"
 STAGED="${work}/x/${PKG}-${TARGET}"
 [ -f "${STAGED}/deploy/install-node.sh" ] || die "Unpacked release looks wrong: deploy/install-node.sh missing."
+DATA_PATH_UNITS=""
+for u in gate edge-sentry; do
+  systemctl is-active --quiet "$u" && DATA_PATH_UNITS="$DATA_PATH_UNITS $u"
+done
 PREV_DIR=""
 [ -L "${STAGE_ROOT}/current" ] && PREV_DIR=$(readlink -f "${STAGE_ROOT}/current")
 
@@ -178,6 +189,6 @@ if [ -n "$PREV_DIR" ] && [ -d "$PREV_DIR" ]; then
       die "Update failed, but rollback to ${CURRENT:-predecessor} succeeded."
     fi
   fi
-  die "Update AND rollback unhealthy: manual intervention required (journalctl -u edged)."
+  die "Update AND rollback unhealthy: manual intervention required (journalctl -u edged -u gate -u edge-sentry)."
 fi
 die "Update failed and no previous release is available for rollback."
