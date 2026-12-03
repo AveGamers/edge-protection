@@ -39,9 +39,13 @@ fi
 
 echo "[1/5] Packages"
 export DEBIAN_FRONTEND=noninteractive
-# Retries while apt-daily holds the package-list lock.
+# Retries while apt-daily holds the package-list lock. apt-get update can exit 0
+# after a failed fetch, so success means the packages below are actually known.
 refreshed=0
-for _ in $(seq 30); do apt-get update -qq && { refreshed=1; break; }; sleep 10; done
+for _ in $(seq 30); do
+    apt-get update -qq && apt-cache show prometheus prometheus-alertmanager >/dev/null 2>&1 && { refreshed=1; break; }
+    sleep 10
+done
 [[ $refreshed == 1 ]] || { echo "ERROR: apt-get update kept failing for 5 minutes (network, mirror or a broken apt source)." >&2; exit 1; }
 apt-get install -y -qq --no-install-recommends \
     prometheus \
