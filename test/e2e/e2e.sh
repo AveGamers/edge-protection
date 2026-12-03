@@ -48,7 +48,7 @@ trap 'fail "command failed at line $LINENO"' ERR
 api() { # METHOD PATH [curl args]
   local m=$1 p=$2
   shift 2
-  curl -fsSk -b "$J" -c "$J" -X "$m" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' "$@" "$B$p"
+  curl --fail-with-body -sSk -b "$J" -c "$J" -X "$m" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' "$@" "$B$p"
 }
 login() {
   CSRF=$(jq -n --arg p "$1" '{username:"admin",password:$p}' |
@@ -135,7 +135,7 @@ configure() {
     jq -r .backendConfig > "$WORK/edge.conf"
   grep -q '^\[Peer\]' "$WORK/edge.conf" || fail "no backend config returned"
   chmod 600 "$WORK/edge.conf"
-  ip netns exec backend wg-quick up "$WORK/edge.conf" >/dev/null 2>&1
+  ip netns exec backend wg-quick up "$WORK/edge.conf" > "$WORK/wg-quick.log" 2>&1 || { cat "$WORK/wg-quick.log"; fail "wg-quick up in the backend namespace"; }
   pass "tunnel wg0 created, backend side up"
 
   api GET /api/services | jq '.Services = [
