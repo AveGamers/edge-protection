@@ -611,4 +611,5 @@ export const de: Record<string, string> = {
   "Logo removed.": "Logo entfernt.",
   "No logo, the default mark is used.": "Kein Logo, das Standard-Zeichen wird verwendet.",
   "PNG, JPEG, WebP or ICO, at most 256 KiB. Square images work best.": "PNG, JPEG, WebP oder ICO, höchstens 256 KiB. Quadratische Bilder passen am besten.",
+  "Update available: {v}": "Update verfügbar: {v}",
 };

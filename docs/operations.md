@@ -272,6 +272,21 @@ Everything else is dropped under enforcement.
 
 Do not restart `edge-xdp` while a firewall change awaits confirmation: edged restarts, and the change rolls back.
 
+### Update order
+
+Updates are tested from the previous release. Skipping releases is fine unless a release declares a minimum version in `deploy/min-upgrade-from`. If the installed version is older, `edge-update` refuses and names the order, for example "Update to X first: edge-update X, then edge-update Y". `--force` skips this check.
+
+`edge-update` without a version never downgrades: if the installed version is newer than the latest release, it does nothing. An explicit version may go backwards.
+
+edged checks for a new release in the background every 6 hours. Admins then see "Update available: vX" in the dashboard's top status strip, linking to Settings → System. Nothing is installed automatically: an admin confirms the update. It rolls back automatically if the health check fails.
+
+Minimum version to upgrade from:
+
+| Installed | Upgrade path |
+|---|---|
+| v0.2.0-rc2 and later | Any later release |
+| Older (v0.1.x, GitLab-era) | Reinstall; upgrading is not supported |
+
 ## edge-sentry
 
 - **Auto-block.** Only `malformed` verdicts count toward an automatic block and are reported to CrowdSec. Unknown host, rate and connection limits, timeouts and connect-and-close do not.

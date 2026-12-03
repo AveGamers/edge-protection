@@ -19,6 +19,7 @@ import (
 
 	"github.com/AveGamers/edge-protection/internal/auth"
 	"github.com/AveGamers/edge-protection/internal/branding"
+	"github.com/AveGamers/edge-protection/internal/system"
 )
 
 // Server holds the API's dependencies and routing.
@@ -43,6 +44,9 @@ type Server struct {
 	setupPendingFile string
 	webMu            sync.Mutex
 	branding         *branding.Store
+	updMu            sync.Mutex
+	updInfo          system.UpdateInfo
+	updOK            bool
 	protection       ProtectionService
 	crowdsec         CrowdSecAdmin
 	posture          PostureService

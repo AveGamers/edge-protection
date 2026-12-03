@@ -26,12 +26,11 @@ curl -fsSLo install.sh https://raw.githubusercontent.com/AveGamers/edge-protecti
 ```
 
 Downloading first means a failed download can never run a partial script.
-The current release is a GitHub pre-release, which the installer's "latest"
-lookup ignores, so name the tag until a stable release exists:
+The installer installs the latest release (a pre-release if no stable release
+exists yet). To pin a version, set `EDGE_VERSION`.
 
-```bash
-sudo EDGE_VERSION=v0.2.0-rc4 bash install.sh
-```
+Later updates are offered in the dashboard (Settings → System) or run with
+`sudo edge-update`. See [`docs/operations.md`](docs/operations.md#update-order).
 
 For a complete walkthrough with a Minecraft server, see
 [`docs/deploy-guide.md`](docs/deploy-guide.md).
@@ -50,7 +49,7 @@ sudo EDGE_DOMAIN=edge.example.com EDGE_ACME_EMAIL=admin@example.com bash install
 
 | Variable | Meaning |
 |---|---|
-| `EDGE_VERSION` | Release tag to install (default: the latest release; set it if the GitHub API rate limit blocks the lookup) |
+| `EDGE_VERSION` | Pin a release tag to install (default: the latest release; also useful if the GitHub API rate limit blocks the lookup) |
 | `EDGE_DOMAIN` | Dashboard hostname. The dashboard takes it over once at first start and owns it afterwards |
 | `EDGE_TLS_MODE` | `acme` (default; Let's Encrypt, needs public DNS and ports 80/443) or `internal` (Caddy's local CA). Only relevant with `EDGE_DOMAIN` |
 | `EDGE_ACME_EMAIL` | Contact address for ACME |

@@ -66,10 +66,13 @@ resolve_source() {
 latest_version() {
   local out=""
   if [ "$SOURCE" = github ]; then
+    # releases/latest ignores pre-releases; while there is no stable release
+    # the newest release of any kind is the latest.
     out=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases/latest") ||
+      out=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases?per_page=1") ||
       { warn "GitHub API request failed (rate limit?). Set EDGE_VERSION=vX.Y.Z to skip the lookup."; return 1; }
     if command -v jq >/dev/null 2>&1; then
-      out=$(printf '%s' "$out" | jq -r '.tag_name // empty')
+      out=$(printf '%s' "$out" | jq -r 'if type == "array" then .[0].tag_name else .tag_name end // empty')
     else
       out=$(grep -m1 '"tag_name"' <<<"$out" | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
     fi

@@ -47,6 +47,9 @@ case "$EDGE_RELEASE_SOURCE" in
       API_AUTH=(--header "@${hdr}")
     fi
     LATEST_URL="https://api.github.com/repos/${EDGE_GITHUB_REPO}/releases/latest"
+    # releases/latest ignores pre-releases; while there is no stable release
+    # the newest release of any kind is the latest.
+    LIST_URL="https://api.github.com/repos/${EDGE_GITHUB_REPO}/releases?per_page=1"
     asset_base() { echo "https://github.com/${EDGE_GITHUB_REPO}/releases/download/$1"; }
     ;;
   gitlab)
@@ -67,10 +70,11 @@ esac
 latest_version() {
   local out
   out=$(curl -fsSL --connect-timeout 20 --max-time 60 "${API_AUTH[@]}" "$LATEST_URL") ||
+    { [ -n "${LIST_URL:-}" ] && out=$(curl -fsSL --connect-timeout 20 --max-time 60 "${API_AUTH[@]}" "$LIST_URL"); } ||
     { warn "Release lookup failed (rate limit?). Pass the version as an argument."; return 1; }
   if [ "$EDGE_RELEASE_SOURCE" = github ]; then
     if command -v jq >/dev/null 2>&1; then
-      out=$(printf '%s' "$out" | jq -r '.tag_name // empty')
+      out=$(printf '%s' "$out" | jq -r 'if type == "array" then .[0].tag_name else .tag_name end // empty')
     else
       out=$(grep -m1 '"tag_name"' <<<"$out" | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
     fi
@@ -78,10 +82,28 @@ latest_version() {
   printf '%s' "$out" | tr -d ' \t\r\n'
 }
 
+# ver_lt A B: true if release A is older than B. v1.2.3 ranks above v1.2.3-rc1.
+ver_lt() {
+  local a=${1#v} b=${2#v}
+  local ab=${a%%-*} bb=${b%%-*} as="" bs=""
+  [ "$ab" != "$a" ] && as=${a#*-}
+  [ "$bb" != "$b" ] && bs=${b#*-}
+  if [ "$ab" != "$bb" ]; then
+    [ "$(printf '%s\n%s\n' "$ab" "$bb" | sort -V | head -1)" = "$ab" ]
+    return
+  fi
+  [ "$as" = "$bs" ] && return 1
+  [ -z "$as" ] && return 1
+  [ -z "$bs" ] && return 0
+  [ "$(printf '%s\n%s\n' "$as" "$bs" | sort -V | head -1)" = "$as" ]
+}
+
 FORCE=0; TARGET=""; CHECK=0
 for a in "$@"; do case "$a" in --force) FORCE=1 ;; --check) CHECK=1 ;; -*) : ;; *) TARGET="$a" ;; esac; done
 
+LOOKED_UP=0
 if [ -z "$TARGET" ]; then
+  LOOKED_UP=1
   TARGET=$(latest_version) || true
   [ -n "$TARGET" ] || die "Cannot determine the target version. Pass the version as an argument."
 fi
@@ -95,6 +117,11 @@ if [ "$CHECK" = 1 ]; then
 fi
 if [ "$TARGET" = "$CURRENT" ] && [ "$FORCE" = 0 ]; then
   ok "Already on ${TARGET}, nothing to do (--force reinstalls)."
+  exit 0
+fi
+# Never downgrade by accident: only an explicit version may go backwards.
+if [ "$LOOKED_UP" = 1 ] && [ -n "$CURRENT" ] && ver_lt "$TARGET" "$CURRENT"; then
+  ok "${CURRENT} is newer than the latest release ${TARGET}, nothing to do."
   exit 0
 fi
 
@@ -166,6 +193,14 @@ mkdir -p "${work}/x"
 tar xzf "${work}/${tar}" -C "${work}/x"
 STAGED="${work}/x/${PKG}-${TARGET}"
 [ -f "${STAGED}/deploy/install-node.sh" ] || die "Unpacked release looks wrong: deploy/install-node.sh missing."
+# A release can require a minimum installed version; older nodes go through
+# that version first, so every migration step runs in order.
+if [ -f "${STAGED}/deploy/min-upgrade-from" ] && [ -n "$CURRENT" ] && [ "$FORCE" = 0 ]; then
+  MIN=$(tr -d ' \t\r\n' < "${STAGED}/deploy/min-upgrade-from")
+  if [ -n "$MIN" ] && ver_lt "$CURRENT" "$MIN"; then
+    die "${TARGET} cannot be installed over ${CURRENT}. Update to ${MIN} first: edge-update ${MIN}, then edge-update ${TARGET}."
+  fi
+fi
 DATA_PATH_UNITS=""
 for u in gate edge-sentry; do
   systemctl is-active --quiet "$u" && DATA_PATH_UNITS="$DATA_PATH_UNITS $u"
