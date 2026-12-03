@@ -17,6 +17,13 @@ import (
 	"unicode/utf8"
 )
 
+// ErrInvalid marks input the caller should fix, as opposed to storage failures.
+var ErrInvalid = errors.New("invalid branding")
+
+func invalid(format string, a ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
+}
+
 // MaxLogoBytes caps an uploaded logo; a favicon or header logo needs far less.
 const MaxLogoBytes = 256 << 10
 
@@ -52,7 +59,9 @@ type Store struct {
 func (s *Store) jsonPath() string { return filepath.Join(s.dir, "branding.json") }
 func (s *Store) logoPath() string { return filepath.Join(s.dir, "branding-logo") }
 
-// Load reads the stored branding; a missing file means defaults.
+// Load reads the stored branding; a missing file means defaults. An unreadable
+// file also yields defaults plus an error to log: cosmetics must never keep
+// the control plane from starting.
 func Load(dir string) (*Store, error) {
 	s := &Store{dir: dir}
 	data, err := os.ReadFile(s.jsonPath())
@@ -60,10 +69,11 @@ func Load(dir string) (*Store, error) {
 		return s, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("branding: reading settings: %w", err)
+		return s, fmt.Errorf("branding: reading settings, using defaults: %w", err)
 	}
 	if err := json.Unmarshal(data, &s.cur); err != nil {
-		return nil, fmt.Errorf("branding: parsing settings: %w", err)
+		s.cur = Settings{}
+		return s, fmt.Errorf("branding: parsing settings, using defaults: %w", err)
 	}
 	if s.cur.LogoType != "" {
 		logo, err := os.ReadFile(s.logoPath())
@@ -101,7 +111,7 @@ func (s *Store) SetText(name, accent, loginText string) error {
 		return err
 	}
 	if accent != "" && !accentRe.MatchString(accent) {
-		return fmt.Errorf("accent must be a colour like #2563eb")
+		return invalid("accent must be a colour like #2563eb")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -117,14 +127,14 @@ func (s *Store) SetText(name, accent, loginText string) error {
 // SetLogo validates and stores a logo. The type is sniffed, never trusted.
 func (s *Store) SetLogo(data []byte) error {
 	if len(data) == 0 {
-		return errors.New("logo is empty")
+		return invalid("logo is empty")
 	}
 	if len(data) > MaxLogoBytes {
-		return fmt.Errorf("logo is larger than %d KiB", MaxLogoBytes>>10)
+		return invalid("logo is larger than %d KiB", MaxLogoBytes>>10)
 	}
 	ct := http.DetectContentType(data)
 	if !logoTypes[ct] {
-		return fmt.Errorf("logo must be PNG, JPEG, WebP or ICO (got %s)", ct)
+		return invalid("logo must be PNG, JPEG, WebP or ICO (got %s)", ct)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -134,6 +144,12 @@ func (s *Store) SetLogo(data []byte) error {
 	next := s.cur
 	next.LogoType, next.LogoVersion = ct, time.Now().UnixNano()
 	if err := s.save(next); err != nil {
+		// Keep disk and metadata consistent: put the previous logo back.
+		if s.logo != nil {
+			_ = writeAtomic(s.logoPath(), s.logo)
+		} else {
+			_ = os.Remove(s.logoPath())
+		}
 		return err
 	}
 	s.cur, s.logo = next, data
@@ -169,14 +185,14 @@ func (s *Store) save(v Settings) error {
 
 func checkText(field, v string, max int, newlines bool) error {
 	if utf8.RuneCountInString(v) > max {
-		return fmt.Errorf("%s is longer than %d characters", field, max)
+		return invalid("%s is longer than %d characters", field, max)
 	}
 	for _, r := range v {
 		if r == '\n' && newlines {
 			continue
 		}
 		if unicode.IsControl(r) {
-			return fmt.Errorf("%s contains control characters", field)
+			return invalid("%s contains control characters", field)
 		}
 	}
 	return nil

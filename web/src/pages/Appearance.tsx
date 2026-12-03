@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { branding as brandingApi } from "../api";
 import { DEFAULT_NAME, useBranding } from "../branding";
 import { useT } from "../i18n";
@@ -7,7 +7,7 @@ const DEFAULT_ACCENT = "#2563eb";
 
 export function Appearance() {
   const t = useT();
-  const { b, set } = useBranding();
+  const { b, loaded, set } = useBranding();
   const [name, setName] = useState(b.name);
   const [accent, setAccent] = useState(b.accent);
   const [loginText, setLoginText] = useState(b.loginText);
@@ -15,12 +15,16 @@ export function Appearance() {
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // The provider loads asynchronously; take its values once they arrive.
+  // The provider loads asynchronously: take its values once, then never
+  // overwrite what the admin is typing. The form stays disabled until then.
+  const filled = useRef(false);
   useEffect(() => {
+    if (!loaded || filled.current) return;
+    filled.current = true;
     setName(b.name);
     setAccent(b.accent);
     setLoginText(b.loginText);
-  }, [b.name, b.accent, b.loginText]);
+  }, [loaded, b.name, b.accent, b.loginText]);
 
   async function run(fn: () => Promise<void>, done: string) {
     setBusy(true);
@@ -56,6 +60,7 @@ export function Appearance() {
       <section>
         <div className="card" style={{ maxWidth: 560 }}>
           <form onSubmit={save}>
+            <fieldset disabled={!loaded || busy} style={{ border: 0, padding: 0, margin: 0 }}>
             <div className="field">
               <label htmlFor="b-name">{t("Name")}</label>
               <input id="b-name" value={name} maxLength={40} placeholder={DEFAULT_NAME} onChange={(e) => setName(e.target.value)} />
@@ -90,10 +95,11 @@ export function Appearance() {
               <textarea id="b-login" rows={3} maxLength={300} value={loginText} onChange={(e) => setLoginText(e.target.value)} />
             </div>
             <div className="row">
-              <button className="btn primary" type="submit" disabled={busy}>
+              <button className="btn primary" type="submit">
                 {t("Save")}
               </button>
             </div>
+            </fieldset>
           </form>
 
           <hr style={{ border: 0, borderTop: "1px solid var(--border)", margin: "20px 0" }} />
@@ -106,7 +112,7 @@ export function Appearance() {
               ) : (
                 <span className="muted">{t("No logo, the default mark is used.")}</span>
               )}
-              <input id="b-logo" type="file" accept="image/png,image/jpeg,image/webp,image/x-icon,.ico" onChange={upload} disabled={busy} style={{ flex: "1 1 200px", width: "auto" }} />
+              <input id="b-logo" type="file" accept="image/png,image/jpeg,image/webp,image/x-icon,.ico" onChange={upload} disabled={busy || !loaded} style={{ flex: "1 1 200px", width: "auto" }} />
               {b.logo && (
                 <button type="button" className="btn danger" disabled={busy} onClick={() => run(async () => set(await brandingApi.clearLogo()), t("Logo removed."))}>
                   {t("Remove")}

@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/AveGamers/edge-protection/internal/branding"
 )
 
-var testPNG = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82")
+var testPNG = []byte("\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0b\x49\x44\x41\x54\x78\x9c\x63\x60\x00\x02\x00\x00\x05\x00\x01\x7a\x5e\xab\x3f\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82")
 
 func (c *client) raw(method, path string, body []byte) *httptest.ResponseRecorder {
 	c.t.Helper()
@@ -71,6 +72,12 @@ func TestBrandingPublicReadAdminWrite(t *testing.T) {
 	rec := anon.do("GET", v.Logo, nil)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("logo served wrong: %d %v", rec.Code, rec.Header())
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("current versioned logo URL should be cached for good, got %q", cc)
+	}
+	if cc := anon.do("GET", "/api/branding/logo", nil).Header().Get("Cache-Control"); cc != "no-cache" {
+		t.Fatalf("bare logo URL must revalidate, got %q", cc)
 	}
 
 	if rec := admin.do("DELETE", "/api/branding/logo", nil); rec.Code != http.StatusOK {

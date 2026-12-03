@@ -100,7 +100,8 @@ code, .mono {
   border-bottom: 1px solid var(--border);
   z-index: 50;
 }
-.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; white-space: nowrap; min-width: 0; }
+.brand-name { overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
 .brand-mark {
   width: 18px; height: 18px; border-radius: 4px;
   background: var(--brand-mark, var(--brand-accent)); flex: none; position: relative;

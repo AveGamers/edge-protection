@@ -102,7 +102,7 @@ func main() {
 	// activates it when enabled.
 	brandingStore, err := branding.Load(*stateDir)
 	if err != nil {
-		fatal(log, "loading branding", err)
+		log.Warn("branding", "err", err)
 	}
 	oidcStore, err := auth.LoadOIDCStore(*stateDir + "/oidc.json")
 	if err != nil {

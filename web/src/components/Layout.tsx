@@ -163,7 +163,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <header className="topbar">
         <Link to="/" className="brand" style={{ color: "var(--text)", textDecoration: "none" }}>
           <BrandMark />
-          <span>{brand.name || DEFAULT_NAME}</span>
+          <span className="brand-name">{brand.name || DEFAULT_NAME}</span>
         </Link>
         <StatusStrip />
         <div className="topbar-user">
