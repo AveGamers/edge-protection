@@ -615,4 +615,7 @@ export const de: Record<string, string> = {
   "UDP ports of servers that listen on 0.0.0.0 (optional)": "UDP-Ports von Servern, die auf 0.0.0.0 lauschen (optional)",
   "For servers that cannot bind to one address, such as the Bedrock Dedicated Server. Their replies from these ports go through the tunnel; the ports are then no longer reachable directly on the backend.": "Für Server, die sich nicht an eine Adresse binden können, etwa der Bedrock Dedicated Server. Ihre Antworten von diesen Ports laufen durch den Tunnel; direkt am Backend sind die Ports dann nicht mehr erreichbar.",
   "UDP servers (Geyser, voice) must listen on {addr}, or their port must be listed under UDP ports above: otherwise they answer from their public address and players time out.": "UDP-Server (Geyser, Voice) müssen auf {addr} lauschen, oder ihr Port muss oben unter UDP-Ports stehen: sonst antworten sie von ihrer öffentlichen Adresse und Spieler laufen in einen Timeout.",
+  "IPv6 tunnel address of this server (optional)": "IPv6-Tunneladresse dieses Servers (optional)",
+  "Needed only for IPv6 backends of forwarded services (Bedrock, TCP, UDP), so IPv6 players reach them. Java players on IPv6 work without it.": "Nur für IPv6-Backends weitergeleiteter Dienste (Bedrock, TCP, UDP) nötig, damit IPv6-Spieler sie erreichen. Java-Spieler über IPv6 funktionieren auch ohne.",
+  "For IPv6 players of forwarded services, add {addr} as a second backend of the same service.": "Für IPv6-Spieler weitergeleiteter Dienste {addr} als zweites Backend desselben Dienstes eintragen.",
 };

@@ -195,7 +195,7 @@ Routes used for a deployment (all admin unless noted):
 | `GET /api/version` | Version, no login needed |
 | `GET /api/services` | Whole node config (viewer) |
 | `PUT /api/services` | Replace the `Services` array, other node fields are kept (editor) |
-| `POST /api/wg/backends` | Create a tunnel, body `{"name","address","port","endpoint"}`, optional `"udpPorts"` |
+| `POST /api/wg/backends` | Create a tunnel, body `{"name","address","port","endpoint"}`, optional `"address6"`, `"udpPorts"` |
 | `POST /api/services/validate` | Render and check without touching anything live (editor) |
 | `POST /api/services/apply` | Apply sentry/gate/Caddy config |
 | `POST /api/services/firewall/apply` | Apply the firewall; reply has `id` and the deadline |
@@ -261,9 +261,9 @@ Other tools:
 
 ## Known limitations
 
-- IPv4 tunnel addresses only.
+- IPv6 backends for forwarded services need the tunnel's optional IPv6 address and a second (IPv6) backend in the service.
 - One backend connects to one edge this way (fixed routing table 51820 on the backend).
-- IPv6 forwarding is off, so IPv6 backends of DNAT-forwarded services need manual setup (see "Installer and kernel settings" in `operations.md`).
+- IPv6 forwarding is turned on by edged only once a forwarded service has an IPv6 backend (with `accept_ra = 2` on the WAN).
 - A UDP server on `0.0.0.0` (e.g. the Bedrock Dedicated Server) needs its port listed under the tunnel's UDP ports; it is then not reachable directly on the backend.
 - Sessions do not survive an edged restart.
 - DNAT matches the WAN interface and port, not a specific listen address.

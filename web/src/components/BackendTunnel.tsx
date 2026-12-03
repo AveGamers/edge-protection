@@ -4,7 +4,7 @@ import { useT } from "../i18n";
 
 // BackendTunnel connects one backend server over WireGuard: it creates the
 // interface on this node and shows the config for the backend, ready to paste.
-export interface BackendTunnelResult { name: string; backendAddress: string; backendConfig: string }
+export interface BackendTunnelResult { name: string; backendAddress: string; backendAddress6?: string; backendConfig: string }
 
 // The result can live with the parent (the wizard), so a request that finishes
 // after the user moved on still shows the config, which exists only once.
@@ -14,6 +14,7 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
   const [address, setAddress] = useState("10.66.0.1/24");
   const [port, setPort] = useState("51820");
   const [udpPorts, setUdpPorts] = useState("");
+  const [address6, setAddress6] = useState("");
   const [endpoint, setEndpoint] = useState(window.location.hostname.replace(/^\[|\]$/g, ""));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -42,7 +43,7 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
     setBusy(true); setMsg("");
     try {
       const r = { name: name.trim(), ...(await wgConfig.backend({
-        name: name.trim(), address: address.trim(), port: Number(port), endpoint: endpoint.trim(),
+        name: name.trim(), address: address.trim(), address6: address6.trim() || undefined, port: Number(port), endpoint: endpoint.trim(),
         udpPorts: udpPorts.split(/[\s,]+/).filter(Boolean).map(Number),
       })) };
       setOwn(r);
@@ -70,6 +71,7 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
           <li>{t("Save the config as")} <span className="mono">/etc/wireguard/edge.conf</span></li>
           <li><span className="mono">systemctl enable --now wg-quick@edge</span></li>
           <li>{t("Under Servers, use {addr} as the backend address and {name} as the tunnel.", { addr: result.backendAddress, name: result.name })}</li>
+          {result.backendAddress6 && <li>{t("For IPv6 players of forwarded services, add {addr} as a second backend of the same service.", { addr: result.backendAddress6 })}</li>}
           <li>{t("UDP servers (Geyser, voice) must listen on {addr}, or their port must be listed under UDP ports above: otherwise they answer from their public address and players time out.", { addr: result.backendAddress })}</li>
         </ol>
         <textarea className="mono" readOnly value={result.backendConfig} onFocus={(e) => e.currentTarget.select()}
@@ -102,6 +104,11 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
           <input className="mono" value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" />
         </div>
       </div>
+      <label style={{ marginTop: 12 }}>{t("IPv6 tunnel address of this server (optional)")}</label>
+      <input className="mono" value={address6} onChange={(e) => setAddress6(e.target.value)} placeholder="fd66::1/64" />
+      <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+        {t("Needed only for IPv6 backends of forwarded services (Bedrock, TCP, UDP), so IPv6 players reach them. Java players on IPv6 work without it.")}
+      </p>
       <label style={{ marginTop: 12 }}>{t("UDP ports of servers that listen on 0.0.0.0 (optional)")}</label>
       <input className="mono" value={udpPorts} onChange={(e) => setUdpPorts(e.target.value)} placeholder="19132" />
       <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>

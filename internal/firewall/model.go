@@ -231,6 +231,17 @@ func (c Config) Validate() error {
 
 // backendsByFamily splits a forward's backends into IPv4 and IPv6, weight
 // order preserved. Each family is balanced independently.
+// HasIPv6Backends reports whether a forward DNATs to an IPv6 backend, which
+// needs IPv6 forwarding in the kernel.
+func (c Config) HasIPv6Backends() bool {
+	for _, f := range c.Forwards {
+		if _, v6 := f.backendsByFamily(); len(v6) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (f Forward) backendsByFamily() (v4, v6 []Backend) {
 	for _, b := range f.Backends {
 		if b.Addr.Is4() {

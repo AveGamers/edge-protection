@@ -52,7 +52,7 @@ RuntimeDirectoryPreserve=yes
 # /etc/wireguard is writable so the tunnel editor can create/edit/delete the
 # wg-quick .conf files; edged applies them with wg/wg-quick as subprocesses
 # (which only touch the kernel + /etc/wireguard, both already permitted here).
-ReadWritePaths=/var/lib/edge-protection -/sys/fs/bpf/edge-protection /etc/edge-protection /etc/gate /etc/nftables.conf /etc/wireguard /var/backups/edge-protection -/etc/crowdsec -/var/lib/crowdsec -/etc/prometheus
+ReadWritePaths=/var/lib/edge-protection -/sys/fs/bpf/edge-protection /etc/edge-protection /etc/gate /etc/nftables.conf /etc/wireguard /var/backups/edge-protection -/etc/crowdsec -/var/lib/crowdsec -/etc/prometheus -/etc/sysctl.d/98-edge-protection-ipv6.conf
 PrivateTmp=true
 ProtectKernelModules=true
 ProtectControlGroups=true

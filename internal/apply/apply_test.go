@@ -839,3 +839,38 @@ func TestRenderUsesCurrentWeb(t *testing.T) {
 		t.Fatalf("services apply reloaded a stale domain:\n%s", live)
 	}
 }
+
+func TestIPv6BackendEnablesForwardingWithAcceptRA(t *testing.T) {
+	f := newFake()
+	a, dir := newFwApplier(t, f)
+	a.opts.SysctlIPv6 = filepath.Join(dir, "98-ipv6.conf")
+
+	if _, err := a.ApplyFirewall(testNode()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a.opts.SysctlIPv6); err == nil || f.didCall("sysctl") {
+		t.Fatal("no IPv6 backend: IPv6 forwarding must stay untouched")
+	}
+
+	n := testNode()
+	n.Services = append(n.Services, model.Service{
+		Name: "bedrock", Enabled: true, Protocol: model.ProtocolMinecraftBedrock,
+		Listen:    []model.ListenAddr{{Port: 19132}},
+		Endpoints: []model.Endpoint{{Name: "v6", Host: "fd66::2", Port: 19132, Transport: model.TransportWireGuard, Tunnel: "wg0"}},
+	})
+	if _, err := a.ApplyFirewall(n); err != nil {
+		t.Fatal(err)
+	}
+	conf, err := os.ReadFile(a.opts.SysctlIPv6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ra := strings.Index(string(conf), "net.ipv6.conf.eth0.accept_ra = 2")
+	fwd := strings.Index(string(conf), "net.ipv6.conf.all.forwarding = 1")
+	if ra < 0 || fwd < 0 || ra > fwd {
+		t.Fatalf("accept_ra=2 must come before forwarding:\n%s", conf)
+	}
+	if !f.didCall("sysctl -q -p") {
+		t.Fatal("the sysctl file was not loaded")
+	}
+}

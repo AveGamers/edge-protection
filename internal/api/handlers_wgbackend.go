@@ -15,8 +15,11 @@ import (
 // with its network (the backend gets the next address), the listen port and
 // the host the backend dials.
 type wgBackendRequest struct {
-	Name     string `json:"name"`
-	Address  string `json:"address"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// Address6 optionally adds an IPv6 tunnel network (e.g. fd66::1/64), so
+	// forwarded services can have IPv6 backends.
+	Address6 string `json:"address6,omitempty"`
 	Port     uint16 `json:"port"`
 	Endpoint string `json:"endpoint"`
 	// UDPPorts are ports of backend servers that listen on 0.0.0.0 (e.g. the
@@ -25,9 +28,10 @@ type wgBackendRequest struct {
 }
 
 type wgBackendResponse struct {
-	PublicKey      string `json:"publicKey"`
-	BackendAddress string `json:"backendAddress"`
-	BackendConfig  string `json:"backendConfig"`
+	PublicKey       string `json:"publicKey"`
+	BackendAddress  string `json:"backendAddress"`
+	BackendAddress6 string `json:"backendAddress6,omitempty"`
+	BackendConfig   string `json:"backendConfig"`
 }
 
 var hostnameRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
@@ -38,8 +42,8 @@ var hostnameRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[
 // backend's own traffic keeps its normal route. The backend's private key is
 // not stored on the edge.
 //
-// shortcut: IPv4 tunnel addresses only and a fixed routing table on the backend,
-// so one backend reaches one edge; widen when a backend needs several edges.
+// shortcut: a fixed routing table on the backend, so one backend reaches one
+// edge; widen when a backend needs several edges.
 func backendTunnel(req wgBackendRequest) (edge string, resp wgBackendResponse, err error) {
 	p, err := netip.ParsePrefix(req.Address)
 	if err != nil || !p.Addr().Is4() || p.Bits() < 8 || p.Bits() > 30 {
@@ -49,6 +53,18 @@ func backendTunnel(req wgBackendRequest) (edge string, resp wgBackendResponse, e
 	peer := self.Next()
 	if self == p.Masked().Addr() || !p.Contains(peer) || !p.Contains(peer.Next()) {
 		return "", resp, fmt.Errorf("%s leaves no room for the backend's address in its network", req.Address)
+	}
+	var p6 netip.Prefix
+	var peer6 netip.Addr
+	if req.Address6 != "" {
+		p6, err = netip.ParsePrefix(req.Address6)
+		if err != nil || !p6.Addr().Is6() || p6.Addr().Is4In6() || p6.Addr().Zone() != "" || p6.Bits() < 64 || p6.Bits() > 126 {
+			return "", resp, fmt.Errorf("IPv6 tunnel address must be an IPv6 address with its network, e.g. fd66::1/64")
+		}
+		peer6 = p6.Addr().Next()
+		if p6.Addr() == p6.Masked().Addr() || !p6.Contains(peer6) {
+			return "", resp, fmt.Errorf("%s leaves no room for the backend's address in its network", req.Address6)
+		}
 	}
 	if a, err := netip.ParseAddr(req.Endpoint); (err != nil || a.Zone() != "") && !hostnameRE.MatchString(req.Endpoint) {
 		return "", resp, fmt.Errorf("endpoint must be this server's public address or hostname")
@@ -71,6 +87,9 @@ func backendTunnel(req wgBackendRequest) (edge string, resp wgBackendResponse, e
 		}
 		seen[u] = true
 		udpRules += fmt.Sprintf("PostUp = ip rule add ipproto udp sport %[1]d table 51820\nPreDown = ip rule del ipproto udp sport %[1]d table 51820\n", u)
+		if p6.IsValid() {
+			udpRules += fmt.Sprintf("PostUp = ip -6 rule add ipproto udp sport %[1]d table 51820\nPreDown = ip -6 rule del ipproto udp sport %[1]d table 51820\n", u)
+		}
 	}
 	if udpRules != "" {
 		udpRules = "# UDP servers on 0.0.0.0 answer from these ports through the edge too.\n" +
@@ -89,6 +108,16 @@ func backendTunnel(req wgBackendRequest) (edge string, resp wgBackendResponse, e
 		return "", resp, err
 	}
 
+	edgeAddr, peerAllowed := p.String(), peer.String()+"/32"
+	backendAddr, backendRules, backendAllowed := fmt.Sprintf("%s/%d", peer, p.Bits()), "", "0.0.0.0/0"
+	if p6.IsValid() {
+		edgeAddr += ", " + p6.String()
+		peerAllowed += ", " + peer6.String() + "/128"
+		backendAddr += fmt.Sprintf(", %s/%d", peer6, p6.Bits())
+		backendRules = fmt.Sprintf("PostUp = ip -6 rule add from %[1]s table 51820\nPreDown = ip -6 rule del from %[1]s table 51820\n", peer6)
+		backendAllowed += ", ::/0"
+	}
+
 	edge = fmt.Sprintf(`[Interface]
 PrivateKey = %s
 Address = %s
@@ -98,29 +127,33 @@ ListenPort = %d
 [Peer]
 PublicKey = %s
 PresharedKey = %s
-AllowedIPs = %s/32
-`, edgeKey.Private, p, port, peer, backendKey.Public, psk, peer)
+AllowedIPs = %s
+`, edgeKey.Private, edgeAddr, port, peer, backendKey.Public, psk, peerAllowed)
 
 	backend := fmt.Sprintf(`# WireGuard tunnel to the edge. Save as /etc/wireguard/edge.conf, then run:
 #   systemctl enable --now wg-quick@edge
 [Interface]
 PrivateKey = %[1]s
-Address = %[2]s/%[3]d
+Address = %[3]s
 # Only replies from the tunnel address go back through the edge, so players
 # keep their real address and this server's own traffic its normal route.
 Table = 51820
 PostUp = ip rule add from %[2]s table 51820
 PreDown = ip rule del from %[2]s table 51820
-%[7]s
+%[8]s%[7]s
 [Peer]
 PublicKey = %[4]s
 PresharedKey = %[5]s
 Endpoint = %[6]s
-AllowedIPs = 0.0.0.0/0
+AllowedIPs = %[9]s
 PersistentKeepalive = 25
-`, backendKey.Private, peer, p.Bits(), edgeKey.Public, psk, net.JoinHostPort(req.Endpoint, strconv.Itoa(int(port))), udpRules)
+`, backendKey.Private, peer, backendAddr, edgeKey.Public, psk, net.JoinHostPort(req.Endpoint, strconv.Itoa(int(port))), udpRules, backendRules, backendAllowed)
 
-	return edge, wgBackendResponse{PublicKey: edgeKey.Public, BackendAddress: peer.String(), BackendConfig: backend}, nil
+	resp = wgBackendResponse{PublicKey: edgeKey.Public, BackendAddress: peer.String(), BackendConfig: backend}
+	if p6.IsValid() {
+		resp.BackendAddress6 = peer6.String()
+	}
+	return edge, resp, nil
 }
 
 // handleWGBackendNew creates a tunnel interface for one backend and returns
@@ -139,7 +172,15 @@ func (s *Server) handleWGBackendNew(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	free := func() error { return s.tunnelNetworkFree(netip.MustParsePrefix(req.Address).Masked()) }
+	free := func() error {
+		if err := s.tunnelNetworkFree(netip.MustParsePrefix(req.Address).Masked()); err != nil {
+			return err
+		}
+		if req.Address6 != "" {
+			return s.tunnelNetworkFree(netip.MustParsePrefix(req.Address6).Masked())
+		}
+		return nil
+	}
 	if _, ok := s.createTunnel(w, r, req.Name, edge, free); ok {
 		writeJSON(w, http.StatusOK, resp)
 	}

@@ -84,10 +84,13 @@ type Options struct {
 	GuardLock string
 	// GuardFile is fw-guard's state file. Its presence without a pending
 	// apply in memory means an unconfirmed change survived an edged restart.
-	GuardFile     string
-	Backup        string
-	NftStage      string
-	NftPersist    string
+	GuardFile  string
+	Backup     string
+	NftStage   string
+	NftPersist string
+	// SysctlIPv6 is written once an IPv6 backend exists, to turn on IPv6
+	// forwarding; default /etc/sysctl.d/98-edge-protection-ipv6.conf.
+	SysctlIPv6    string
 	LegacyTables  [][2]string
 	ConfirmWindow time.Duration
 
@@ -155,6 +158,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.NftPersist == "" {
 		o.NftPersist = "/etc/nftables.conf"
+	}
+	if o.SysctlIPv6 == "" {
+		o.SysctlIPv6 = "/etc/sysctl.d/98-edge-protection-ipv6.conf"
 	}
 	if o.LegacyTables == nil {
 		o.LegacyTables = [][2]string{{"inet", "filter"}, {"ip", "nat"}}
