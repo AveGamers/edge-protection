@@ -5,7 +5,10 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -46,10 +49,9 @@ type Session struct {
 
 // SessionStore holds active sessions in memory.
 //
-// In-memory is a deliberate choice for a single-node control plane: a restart
-// logging everyone out is a minor inconvenience, and it removes a whole class
-// of persistence bugs and an at-rest store of live credentials. If the product
-// grows to multiple control-plane nodes, this is the seam to swap.
+// Save and Load carry them across a planned restart (an update): edged saves
+// on shutdown, and Load deletes the file as it reads it, so after a crash
+// nobody stays signed in and a logout can never be resurrected from disk.
 type SessionStore struct {
 	mu       sync.Mutex
 	sessions map[string]*Session // key: token hash
@@ -218,4 +220,56 @@ func hashToken(token string) string {
 // through timing. Exposed for handlers comparing, say, a CSRF token.
 func ConstantTimeEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+// Save writes the live sessions (token hashes, never tokens) to path, mode 0600.
+func (s *SessionStore) Save(path string) error {
+	s.Reap()
+	s.mu.Lock()
+	data, err := json.Marshal(s.sessions)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".sessions-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// Load restores sessions saved by Save and deletes the file, so it is used once.
+// Expired sessions are dropped; a missing file is not an error.
+func (s *SessionStore) Load(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	var saved map[string]*Session
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	for k, v := range saved {
+		if v != nil {
+			s.sessions[k] = v
+		}
+	}
+	s.mu.Unlock()
+	s.Reap()
+	return nil
 }

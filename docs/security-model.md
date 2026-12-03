@@ -24,6 +24,8 @@ Every request resolves the live user, so a changed role, a disabled account or a
 
 A forced password change (after an admin-set password) is enforced server-side: until it is done, the session reaches nothing else, including the Grafana proxy. Users cannot reset their own password except through the verified self-service flow, which requires the current password. Admin-set passwords for other people must be changed at first login (service accounts excepted).
 
+**Restarts.** Sessions live in memory. On a planned stop (update, restart) edged writes them to `sessions.json` in the state directory (mode 0600, token hashes only, never the tokens). The next start reads the file and deletes it at once. After a crash there is no file, so everyone signs in again, and a logout or revocation can never come back from an old file. Revocations are also enforced through the session epoch on every request.
+
 ## Login throttling
 
 - Failed attempts are limited per source address and account (10 per 15 minutes; a success clears it) and per source across all accounts (60 per 15 minutes; never cleared).

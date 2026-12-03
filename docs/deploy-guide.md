@@ -252,7 +252,7 @@ Other tools:
 ## Updates and rollback
 
 - `sudo edge-update` updates to the latest release (`sudo edge-update <version>` for a specific one; while only pre-releases exist, name the tag). It verifies the checksum and rolls back automatically if its health check fails.
-- Sessions are in memory. An update (or any edged restart) signs everyone out.
+- Dashboard sessions survive an update or a planned edged restart. After a crash everyone signs in again.
 - The update health check covers only `edged` and its `/api/health`. It does **not** cover `gate` or `edge-sentry`. After updating, run:
 
   ```bash
