@@ -24,6 +24,8 @@ import { Account } from "./pages/Account";
 import { Alerts } from "./pages/Alerts";
 import { Setup } from "./pages/Setup";
 import { Spinner } from "./lib";
+import { BrandingProvider } from "./branding";
+import { Appearance } from "./pages/Appearance";
 import { useT, I18nProvider } from "./i18n";
 
 function Protected() {
@@ -58,6 +60,7 @@ function Protected() {
         <Route path="/account" element={<Account />} />
         <Route path="/users" element={me.role === "admin" ? <Users /> : <Navigate to="/" replace />} />
         <Route path="/oidc" element={me.role === "admin" ? <OIDCSettings /> : <Navigate to="/" replace />} />
+        <Route path="/appearance" element={me.role === "admin" ? <Appearance /> : <Navigate to="/" replace />} />
         <Route path="/alerts" element={me.role === "admin" ? <Alerts /> : <Navigate to="/" replace />} />
         <Route path="/audit" element={me.role === "admin" ? <Audit /> : <Navigate to="/" replace />} />
         <Route path="/node" element={me.role === "admin" ? <NodeSettings /> : <Navigate to="/" replace />} />
@@ -86,9 +89,11 @@ export function App() {
     <I18nProvider>
       <BrowserRouter>
         <ModalProvider>
-          <AuthProvider>
-            <Root />
-          </AuthProvider>
+          <BrandingProvider>
+            <AuthProvider>
+              <Root />
+            </AuthProvider>
+          </BrandingProvider>
         </ModalProvider>
       </BrowserRouter>
     </I18nProvider>

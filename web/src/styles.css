@@ -100,11 +100,14 @@ code, .mono {
   border-bottom: 1px solid var(--border);
   z-index: 50;
 }
-.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; white-space: nowrap; min-width: 0; }
+.brand-name { overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
 .brand-mark {
   width: 18px; height: 18px; border-radius: 4px;
-  background: var(--brand-accent); flex: none; position: relative;
+  background: var(--brand-mark, var(--brand-accent)); flex: none; position: relative;
 }
+.brand-logo { width: 22px; height: 22px; object-fit: contain; flex: none; border-radius: 4px; }
+.login-text { white-space: pre-line; color: var(--text-dim); font-size: 13px; margin: 0 0 16px; }
 .brand-mark::after { content: ""; position: absolute; inset: 5px; border-radius: 1px; background: var(--bg-raised); }
 
 .status-strip {
@@ -229,12 +232,13 @@ td.mono, th.mono { font-family: var(--mono); font-variant-numeric: tabular-nums;
 
 /* --- Forms ---------------------------------------------------------------- */
 label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 5px; }
-input, select {
+input, select, textarea {
   width: 100%; background: var(--bg-inset); border: 1px solid var(--border); color: var(--text);
   border-radius: var(--r); padding: 8px 11px; font-size: 14px; font-family: inherit;
 }
-input:focus, select:focus { outline: none; border-color: var(--brand-accent); }
-input.mono { font-family: var(--mono); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand-accent); }
+input.mono, textarea.mono { font-family: var(--mono); }
+textarea { resize: vertical; }
 .field { margin-bottom: 14px; }
 
 /* --- Toggle --------------------------------------------------------------- */

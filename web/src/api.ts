@@ -315,6 +315,31 @@ export const players = {
   count: () => api.get<PlayerCount>("/api/players"),
 };
 
+export interface Branding {
+  name: string;
+  accent: string;
+  loginText: string;
+  logo: string; // URL, empty without a logo
+}
+
+// Branding is public: the login page and favicon need it before sign-in.
+export const branding = {
+  get: () => api.get<Branding>("/api/branding"),
+  set: (b: Pick<Branding, "name" | "accent" | "loginText">) => api.put<Branding>("/api/branding", b),
+  async setLogo(file: Blob): Promise<Branding> {
+    const res = await fetch("/api/branding/logo", {
+      method: "PUT",
+      headers: { "X-CSRF-Token": csrfToken, "Content-Type": "application/octet-stream" },
+      body: file,
+      credentials: "same-origin",
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`);
+    return data as Branding;
+  },
+  clearLogo: () => api.del<Branding>("/api/branding/logo"),
+};
+
 export const alerts = {
   get: () => api.get<{ configured: boolean }>("/api/alerts"),
   set: (webhookUrl: string) => api.put("/api/alerts", { webhookUrl }),

@@ -76,7 +76,7 @@ Update with `sudo edge-update`, remove with `sudo edge-uninstall`.
 
 The web dashboard is multilingual (English and German). HTTP services are
 served by the built-in Caddy with automatic HTTPS, and node settings are edited
-under Settings → Node; see [`docs/operations.md`](docs/operations.md).
+under Settings → Node; see [`docs/operations.md`](docs/operations.md). Name, colour and logo can be set under Settings → Appearance.
 
 ## Architecture
 
