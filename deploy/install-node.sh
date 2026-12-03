@@ -303,8 +303,8 @@ observability() {
   systemctl restart alloy 2>/dev/null || warn "alloy not started"
   systemctl restart grafana-server 2>/dev/null || warn "grafana not started"
   local u down=""
-  for u in prometheus prometheus-alertmanager loki alloy grafana-server; do systemctl is-active -q "$u" || down="$down $u"; done
-  if [ -z "$down" ]; then ok "Observability active (Prometheus/Alertmanager/Grafana/Loki/Alloy)"
+  for u in prometheus prometheus-alertmanager edge-node-exporter loki alloy grafana-server; do systemctl is-active -q "$u" || down="$down $u"; done
+  if [ -z "$down" ]; then ok "Observability active (Prometheus/Alertmanager/node exporter/Grafana/Loki/Alloy)"
   else warn "Observability incomplete, not running:${down}; run the installer again to retry"; fi
 }
 
