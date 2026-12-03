@@ -19,6 +19,9 @@ type wgBackendRequest struct {
 	Address  string `json:"address"`
 	Port     uint16 `json:"port"`
 	Endpoint string `json:"endpoint"`
+	// UDPPorts are ports of backend servers that listen on 0.0.0.0 (e.g. the
+	// Bedrock Dedicated Server): their replies are routed through the tunnel too.
+	UDPPorts []uint16 `json:"udpPorts,omitempty"`
 }
 
 type wgBackendResponse struct {
@@ -53,6 +56,25 @@ func backendTunnel(req wgBackendRequest) (edge string, resp wgBackendResponse, e
 	port := req.Port
 	if port == 0 {
 		port = 51820
+	}
+	if len(req.UDPPorts) > 16 {
+		return "", resp, fmt.Errorf("at most 16 UDP ports")
+	}
+	var udpRules string
+	seen := map[uint16]bool{}
+	for _, u := range req.UDPPorts {
+		if u == 0 {
+			return "", resp, fmt.Errorf("UDP port 0 is not valid")
+		}
+		if seen[u] {
+			continue
+		}
+		seen[u] = true
+		udpRules += fmt.Sprintf("PostUp = ip rule add ipproto udp sport %[1]d table 51820\nPreDown = ip rule del ipproto udp sport %[1]d table 51820\n", u)
+	}
+	if udpRules != "" {
+		udpRules = "# UDP servers on 0.0.0.0 answer from these ports through the edge too.\n" +
+			"# Players can then no longer reach these ports directly on this server.\n" + udpRules
 	}
 	edgeKey, err := wg.GenerateKeyPair()
 	if err != nil {
@@ -89,14 +111,14 @@ Address = %[2]s/%[3]d
 Table = 51820
 PostUp = ip rule add from %[2]s table 51820
 PreDown = ip rule del from %[2]s table 51820
-
+%[7]s
 [Peer]
 PublicKey = %[4]s
 PresharedKey = %[5]s
 Endpoint = %[6]s
 AllowedIPs = 0.0.0.0/0
 PersistentKeepalive = 25
-`, backendKey.Private, peer, p.Bits(), edgeKey.Public, psk, net.JoinHostPort(req.Endpoint, strconv.Itoa(int(port))))
+`, backendKey.Private, peer, p.Bits(), edgeKey.Public, psk, net.JoinHostPort(req.Endpoint, strconv.Itoa(int(port))), udpRules)
 
 	return edge, wgBackendResponse{PublicKey: edgeKey.Public, BackendAddress: peer.String(), BackendConfig: backend}, nil
 }

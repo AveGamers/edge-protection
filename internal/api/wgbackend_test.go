@@ -105,3 +105,29 @@ func wgtypesKey(t *testing.T) string {
 	}
 	return k.Private
 }
+
+func TestBackendTunnelUDPPortRules(t *testing.T) {
+	_, resp, err := backendTunnel(wgBackendRequest{Address: "10.66.0.1/24", Endpoint: "203.0.113.10", UDPPorts: []uint16{19132, 19132, 19133}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"PostUp = ip rule add ipproto udp sport 19132 table 51820",
+		"PreDown = ip rule del ipproto udp sport 19132 table 51820",
+		"PostUp = ip rule add ipproto udp sport 19133 table 51820",
+	} {
+		if !strings.Contains(resp.BackendConfig, want) {
+			t.Errorf("missing %q in\n%s", want, resp.BackendConfig)
+		}
+	}
+	if strings.Count(resp.BackendConfig, "sport 19132 table 51820") != 2 {
+		t.Error("duplicate port must yield one rule pair")
+	}
+	_, plain, _ := backendTunnel(wgBackendRequest{Address: "10.66.0.1/24", Endpoint: "203.0.113.10"})
+	if strings.Contains(plain.BackendConfig, "sport") {
+		t.Error("no UDP ports, no rules")
+	}
+	if _, _, err := backendTunnel(wgBackendRequest{Address: "10.66.0.1/24", Endpoint: "203.0.113.10", UDPPorts: []uint16{0}}); err == nil {
+		t.Error("port 0 accepted")
+	}
+}

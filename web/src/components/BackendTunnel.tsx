@@ -13,6 +13,7 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
   const [name, setName] = useState("wg0");
   const [address, setAddress] = useState("10.66.0.1/24");
   const [port, setPort] = useState("51820");
+  const [udpPorts, setUdpPorts] = useState("");
   const [endpoint, setEndpoint] = useState(window.location.hostname.replace(/^\[|\]$/g, ""));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -40,7 +41,10 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
     e.preventDefault();
     setBusy(true); setMsg("");
     try {
-      const r = { name: name.trim(), ...(await wgConfig.backend({ name: name.trim(), address: address.trim(), port: Number(port), endpoint: endpoint.trim() })) };
+      const r = { name: name.trim(), ...(await wgConfig.backend({
+        name: name.trim(), address: address.trim(), port: Number(port), endpoint: endpoint.trim(),
+        udpPorts: udpPorts.split(/[\s,]+/).filter(Boolean).map(Number),
+      })) };
       setOwn(r);
       onCreated?.(r);
     } catch (err) {
@@ -66,7 +70,7 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
           <li>{t("Save the config as")} <span className="mono">/etc/wireguard/edge.conf</span></li>
           <li><span className="mono">systemctl enable --now wg-quick@edge</span></li>
           <li>{t("Under Servers, use {addr} as the backend address and {name} as the tunnel.", { addr: result.backendAddress, name: result.name })}</li>
-          <li>{t("UDP servers (Geyser, voice) must listen on {addr}, not on 0.0.0.0: otherwise they answer from their public address and players time out. The stock Bedrock Dedicated Server cannot bind to one address, so this tunnel does not suit it.", { addr: result.backendAddress })}</li>
+          <li>{t("UDP servers (Geyser, voice) must listen on {addr}, or their port must be listed under UDP ports above: otherwise they answer from their public address and players time out.", { addr: result.backendAddress })}</li>
         </ol>
         <textarea className="mono" readOnly value={result.backendConfig} onFocus={(e) => e.currentTarget.select()}
           style={{ width: "100%", minHeight: 300, resize: "vertical", boxSizing: "border-box" }} />
@@ -98,6 +102,11 @@ export function BackendTunnel({ result: kept, onCreated }: { result?: BackendTun
           <input className="mono" value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" />
         </div>
       </div>
+      <label style={{ marginTop: 12 }}>{t("UDP ports of servers that listen on 0.0.0.0 (optional)")}</label>
+      <input className="mono" value={udpPorts} onChange={(e) => setUdpPorts(e.target.value)} placeholder="19132" />
+      <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+        {t("For servers that cannot bind to one address, such as the Bedrock Dedicated Server. Their replies from these ports go through the tunnel; the ports are then no longer reachable directly on the backend.")}
+      </p>
       <button className="btn primary" type="submit" style={{ marginTop: 12 }} disabled={busy || !name.trim() || !endpoint.trim()}>
         {busy ? t("Working…") : t("Create tunnel")}
       </button>
