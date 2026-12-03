@@ -30,7 +30,7 @@ The current release is a GitHub pre-release, which the installer's "latest"
 lookup ignores, so name the tag until a stable release exists:
 
 ```bash
-sudo EDGE_VERSION=v0.2.0-rc2 bash install.sh
+sudo EDGE_VERSION=v0.2.0-rc3 bash install.sh
 ```
 
 For a complete walkthrough with a Minecraft server, see

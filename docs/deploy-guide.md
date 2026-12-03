@@ -22,7 +22,7 @@ On the edge, as root:
 
 ```bash
 curl -fsSLo install.sh https://raw.githubusercontent.com/AveGamers/edge-protection/main/install.sh
-sudo EDGE_VERSION=v0.2.0-rc2 bash install.sh
+sudo EDGE_VERSION=v0.2.0-rc3 bash install.sh
 ```
 
 The current release is a GitHub pre-release. The installer's "latest" lookup ignores pre-releases, so `EDGE_VERSION` is required for now. The plain one-liner from the README works once a non-pre-release exists.
@@ -30,7 +30,7 @@ The current release is a GitHub pre-release. The installer's "latest" lookup ign
 Optional variables (all in the README):
 
 ```bash
-sudo EDGE_VERSION=v0.2.0-rc2 EDGE_DOMAIN=edge.example.com EDGE_ACME_EMAIL=admin@example.com bash install.sh
+sudo EDGE_VERSION=v0.2.0-rc3 EDGE_DOMAIN=edge.example.com EDGE_ACME_EMAIL=admin@example.com bash install.sh
 ```
 
 The installer asks nothing. At the end it prints the dashboard address (`https://<server IP>`, or the domain), the admin user and a **one-time admin password**. That password appears only in the install output. Store it safely. Never paste it into an issue.
