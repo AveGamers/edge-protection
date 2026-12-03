@@ -13,6 +13,8 @@
 # the previous release automatically.
 
 set -Eeuo pipefail
+# The caller's umask must not decide file modes: services run as their own users.
+umask 022
 
 ENV_FILE="${EDGE_ENV_FILE:-/etc/edge-protection/install.env}"
 STAGE_ROOT=$(realpath -m "${EDGE_STAGE_ROOT:-/opt/edge-protection/releases}") # override: tests only

@@ -24,6 +24,8 @@
 #   EDGE_STAGE_ROOT            release directory (default /opt/edge-protection/releases)
 
 set -Eeuo pipefail
+# The caller's umask must not decide file modes: services run as their own users.
+umask 022
 
 PKG=edge-protection
 
