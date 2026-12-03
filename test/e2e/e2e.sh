@@ -195,9 +195,16 @@ checks() { # LABEL
     fail "TCP on the Bedrock port (NetherNet signaling) not forwarded"
   pass "TCP 19132 forwarded (NetherNet signaling)"
 
-  systemctl start edge-backup.service 2>/dev/null || backup.sh >/dev/null
-  [ -d /var/backups/edge-protection/latest/etc/var/lib/edge-protection ] || fail "backup lacks the dashboard state"
-  pass "self-backup contains the dashboard state"
+  # Self-backups (timer + dashboard state) exist from the release that ships edge-backup.timer.
+  if [ -f /etc/systemd/system/edge-backup.timer ]; then
+    systemctl is-enabled --quiet edge-backup.timer || fail "edge-backup.timer not enabled"
+    systemctl start edge-backup.service
+    [ -d /var/backups/edge-protection/latest/etc/var/lib/edge-protection ] || fail "backup lacks the dashboard state"
+    pass "self-backup timer enabled, snapshot contains the dashboard state"
+  else
+    backup.sh >/dev/null
+    pass "backup.sh runs (release without self-backups)"
+  fi
 
   login "$PW"
   [ "$(api GET /api/version | jq -r .version)" = "$1" ] || fail "running version is not $1"
