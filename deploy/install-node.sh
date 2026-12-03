@@ -15,6 +15,8 @@
 # Idempotent: safe to run repeatedly.
 
 set -Eeuo pipefail
+# The caller's umask must not decide file modes: services run as their own users.
+umask 022
 
 # --- Context ---------------------------------------------------------------
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -125,14 +127,18 @@ binaries() {
   # Lifecycle scripts for operations.
   [ -f "${DEPLOY_DIR}/update.sh" ]    && install -D -m 0755 "${DEPLOY_DIR}/update.sh"    /usr/local/sbin/edge-update
   [ -f "${DEPLOY_DIR}/uninstall.sh" ] && install -D -m 0755 "${DEPLOY_DIR}/uninstall.sh" /usr/local/sbin/edge-uninstall
-  mkdir -p "$STATE_DIR" "$CONF_DIR" /etc/gate /var/backups/edge-protection
+  mkdir -p "$STATE_DIR" /var/backups/edge-protection
   chmod 700 "$STATE_DIR"
+  # install -d also repairs the mode of directories an earlier run created too tight.
+  install -d -m 0755 "$CONF_DIR" /etc/gate
   ok "Binaries + lifecycle scripts installed to /usr/local/sbin, directories created"
 }
 
 # save_env writes the install parameters (including the deploy token) for later
 # updates. Mode 0600 because the token is inside.
 save_env() {
+  local old
+  old=$(umask)
   umask 077
   # %q quoting: edge-update sources this file, so values must stay data.
   kv() { printf '%s=%q\n' "$1" "$2"; }
@@ -156,6 +162,7 @@ save_env() {
     kv GATE_VERSION "$GATE_VERSION"
   } > "${CONF_DIR}/install.env"
   chmod 600 "${CONF_DIR}/install.env"
+  umask "$old"
 }
 
 # --- systemd units ---------------------------------------------------------
@@ -265,7 +272,7 @@ observability() {
     # Downloaded first: a failed fetch must not truncate a working keyring.
     local key
     key=$(curl -fsSL https://apt.grafana.com/gpg.key) && printf '%s\n' "$key" | gpg --batch --yes --dearmor -o /etc/apt/keyrings/grafana.gpg 2>/dev/null || true
-    chmod 0644 /etc/apt/keyrings/grafana.gpg 2>/dev/null || true # apt reads it unprivileged; umask is 077
+    chmod 0644 /etc/apt/keyrings/grafana.gpg 2>/dev/null || true # apt reads it unprivileged
     echo "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com stable main" > /etc/apt/sources.list.d/grafana.list
     apt-get update -qq && apt-get install -y -qq loki alloy grafana >/dev/null || warn "Loki/Alloy/Grafana installation incomplete"
   fi
@@ -340,7 +347,7 @@ frontend() {
   install -m 0755 "${BIN_SRC}/caddy" /usr/local/bin/caddy
   install -D -m 0644 "${DEPLOY_DIR}/systemd/caddy.service" /etc/systemd/system/caddy.service
   install -D -m 0644 "${DEPLOY_DIR}/caddy/Caddyfile" /etc/caddy/Caddyfile
-  # 0750 explicitly: the installer runs with umask 077, and Alloy reads the log through the caddy group.
+  # 0750 explicitly: Alloy reads the log through the caddy group, others must not.
   mkdir -p /var/log/caddy "${CONF_DIR}/caddy/certs" && chown caddy:caddy /var/log/caddy && chmod 0750 /var/log/caddy
   id alloy >/dev/null 2>&1 && usermod -aG caddy alloy
   # Credentials and keys: caddy only, not its group (Alloy reads the access log through it).
