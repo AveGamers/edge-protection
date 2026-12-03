@@ -65,6 +65,45 @@ rollback.sh --firewall-only        # emergency: restore only the firewall
 
 `backup.sh [ROOT]` writes to a unique directory `<ROOT>/<UTC-timestamp>.<random>` (default root `/var/backups/edge-protection`), so two backups in the same second never overwrite each other. It also updates the `latest` symlink. The directory contains config, systemd units, runtime state, `MANIFEST.txt` and `SHA256SUMS`.
 
+### Self-backups
+
+The node backs itself up, no setup needed:
+
+- **Schedule.** `edge-backup.timer` runs `backup.sh` daily, randomised by up to 1 hour. The timer is `Persistent=true`, so a run missed during downtime is caught up at boot. edged also runs `backup.sh` before every firewall apply.
+- **Location.** `/var/backups/edge-protection/<UTC-timestamp>.<random>/` (mode 0700, root only). `latest` points at the newest snapshot.
+- **Contents.** Besides the firewall, units and runtime state, each snapshot includes `/etc/edge-protection` and `/var/lib/edge-protection` (the dashboard state: users, `node.json`, branding, OIDC, proposals, protection settings). Paths are stored as `etc/<absolute path>` because `backup.sh` uses `cp --parents`, for example `<snapshot>/etc/var/lib/edge-protection/`.
+- **Secrets.** Snapshots contain secrets: user password hashes, `web-secrets.json` with private keys, the OIDC secret, WireGuard keys and `install.env` with any deploy token. Keep them root-only and treat copies like the keys themselves.
+- **Retention.** The newest `EDGE_BACKUP_KEEP` snapshots (default 30) are kept. After each backup, older snapshot directories are deleted. Other files in the backup root are untouched. To change the count, run `systemctl edit edge-backup.service` and add:
+
+  ```
+  [Service]
+  Environment=EDGE_BACKUP_KEEP=60
+  ```
+
+- **Run one now.** `systemctl start edge-backup` (or `backup.sh`).
+- **Uninstall.** `edge-uninstall` keeps `/var/backups`. `--purge-data` removes `/var/lib/edge-protection`, `/etc/edge-protection`, `/etc/gate` and `/var/log/edge-sentry`, not the backups.
+
+Backups are not off-site by themselves: if the disk or node is lost, so are they. Copy them off the node regularly, from a trusted machine:
+
+```bash
+rsync -a root@edge:/var/backups/edge-protection/ ./edge-backups/
+```
+
+### Restore the dashboard state
+
+`rollback.sh` restores the firewall, the files under `/etc` it always handled (gate, WireGuard, sysctl, Caddy sites) and the systemd units. It does not touch the dashboard state or the rest of `/etc/edge-protection`. To restore the state:
+
+```bash
+cd /var/backups/edge-protection/<snapshot>
+sha256sum -c SHA256SUMS                  # must report only OK
+systemctl stop edged
+cp -a etc/var/lib/edge-protection/. /var/lib/edge-protection/
+cp -a etc/etc/edge-protection/. /etc/edge-protection/
+systemctl start edged
+```
+
+Then re-apply the services and confirm the firewall in the dashboard.
+
 The last output lines include a machine-readable line:
 
 ```
@@ -118,7 +157,7 @@ API (all admin only):
 - **ACME account.** Email and CA. The CA is `default` (Caddy's Let's Encrypt, with ZeroSSL as fallback), `letsencrypt`, `letsencrypt-staging`, `zerossl`, `google`, `buypass`, or a custom directory URL. CAs that require external account binding also need the EAB key ID and HMAC key.
 - **DNS accounts.** Provider credentials for the DNS challenge. 22 providers are built in: acmedns, azure, bunny, cloudflare, desec, digitalocean, duckdns, gandi, godaddy, googleclouddns, hetzner, inwx, ionos, linode, namecheap, netcup, ovh, porkbun, powerdns, rfc2136, route53 and vultr.
 - **Uploaded certificates.** PEM chain and private key. edged checks that the key matches the certificate. The page shows the names and expiry date.
-- **Secrets.** EAB HMAC keys, DNS credentials and private keys are stored in `/var/lib/edge-protection/web-secrets.json` (0600, root). The API never returns them; the UI only shows "stored". The rendered Caddy config and certificate files in `/etc/edge-protection/caddy/certs` (named by content hash, unused files removed) are 0600, owned by the `caddy` user (Alloy is in the `caddy` group for the access log and must not read them). Backups include the rendered config and certificate files, but not `web-secrets.json`: copy that file separately.
+- **Secrets.** EAB HMAC keys, DNS credentials and private keys are stored in `/var/lib/edge-protection/web-secrets.json` (0600, root). The API never returns them; the UI only shows "stored". The rendered Caddy config and certificate files in `/etc/edge-protection/caddy/certs` (named by content hash, unused files removed) are 0600, owned by the `caddy` user (Alloy is in the `caddy` group for the access log and must not read them). Backups include the rendered config, certificate files and `web-secrets.json`, so protect them like the keys themselves (see [Self-backups](#self-backups)).
 
 Certificate modes are set per site (the dashboard and each HTTP service):
 

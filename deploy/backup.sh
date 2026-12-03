@@ -9,6 +9,7 @@
 #   ./backup.sh [TARGET_DIR]
 #
 # Default target: /var/backups/edge-protection/<UTC-timestamp>
+# Keeps the newest EDGE_BACKUP_KEEP snapshots (default 30) and deletes older ones.
 #
 set -euo pipefail
 
@@ -47,8 +48,8 @@ for src in \
     /etc/sysctl.conf \
     /etc/sysctl.d \
     /etc/caddy \
-    /etc/edge-protection/caddy-sites.caddy \
-    /etc/edge-protection/caddy \
+    /etc/edge-protection \
+    /var/lib/edge-protection \
     /etc/ssh/sshd_config \
     /etc/ssh/sshd_config.d \
     /root/.ssh/authorized_keys
@@ -161,6 +162,15 @@ log "SHA256SUMS" "$(wc -l < "${DEST}/SHA256SUMS") files"
 # Symlink to the newest backup so rollback.sh finds the latest state without
 # an argument.
 ln -sfn "${DEST}" "${BACKUP_ROOT}/latest"
+
+# Retention: snapshot names start with the UTC timestamp, so name order is age order.
+KEEP="${EDGE_BACKUP_KEEP:-30}"
+if [[ "$KEEP" =~ ^[0-9]+$ ]] && (( KEEP > 0 )); then
+    mapfile -t snaps < <(find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9][01][0-9][0-3][0-9]T*Z.*' | sort)
+    for ((i = 0; i < ${#snaps[@]} - KEEP; i++)); do
+        [[ "${snaps[$i]}" == "$DEST" ]] || rm -rf -- "${snaps[$i]}"
+    done
+fi
 
 echo
 echo "Done: ${DEST}"

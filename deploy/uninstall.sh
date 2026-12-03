@@ -39,7 +39,7 @@ if [ "$ASSUME_YES" != 1 ]; then
 fi
 
 say "Stopping edge services"
-EDGE_UNITS=(edge-sentry gate edged edge-xdp edge-fw-guard.timer edge-fw-guard edge-node-exporter edge-wg-exporter)
+EDGE_UNITS=(edge-sentry gate edged edge-xdp edge-fw-guard.timer edge-fw-guard edge-backup.timer edge-backup edge-node-exporter edge-wg-exporter)
 for u in "${EDGE_UNITS[@]}"; do
   systemctl disable --now "$u" >/dev/null 2>&1 || true
 done
@@ -47,7 +47,7 @@ ok "stopped/disabled"
 
 say "Removing units + binaries"
 for u in "${EDGE_UNITS[@]}"; do rm -f "/etc/systemd/system/${u}.service" "/etc/systemd/system/${u}"; done
-rm -f /etc/systemd/system/edge-fw-guard.timer
+rm -f /etc/systemd/system/edge-fw-guard.timer /etc/systemd/system/edge-backup.timer
 systemctl daemon-reload
 for b in edged edge-sentry edgectl xdp-probe edge-wg-exporter edge-mcp gate \
          xdp-bootstrap.sh fw-guard.sh backup.sh rollback.sh edge-update; do
