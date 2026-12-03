@@ -1,0 +1,62 @@
+name: E2E
+
+# Installs a freshly built release on a runner, configures it through the API
+# and checks Java and Bedrock through a WireGuard tunnel (test/e2e/e2e.sh).
+# "upgrade" installs the latest published release first and updates to it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  E2E_VERSION: v99.0.0-e2e
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make build VERSION="$E2E_VERSION"
+      # The Go module proxy has transient stream errors; retry the Caddy build.
+      - run: for i in 1 2 3; do make caddy && exit 0; sleep 30; done; exit 1
+      - run: make package-only VERSION="$E2E_VERSION"
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: e2e-dist
+          path: dist/
+          retention-days: 3
+
+  e2e:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [install, upgrade]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: e2e-dist
+          path: dist
+      - name: Previous release
+        if: matrix.mode == 'upgrade'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "FROM=$(gh release list -R "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')" >> "$GITHUB_ENV"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq jq wireguard-tools
+      - run: sudo -E test/e2e/e2e.sh "${{ matrix.mode }}" dist "$E2E_VERSION" ${FROM:-}
