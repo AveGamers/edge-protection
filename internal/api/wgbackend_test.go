@@ -112,9 +112,9 @@ func TestBackendTunnelUDPPortRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"PostUp = ip rule add ipproto udp sport 19132 table 51820",
-		"PreDown = ip rule del ipproto udp sport 19132 table 51820",
-		"PostUp = ip rule add ipproto udp sport 19133 table 51820",
+		"PostUp = ip rule add ipproto 17 sport 19132 table 51820",
+		"PreDown = ip rule del ipproto 17 sport 19132 table 51820",
+		"PostUp = ip rule add ipproto 17 sport 19133 table 51820",
 	} {
 		if !strings.Contains(resp.BackendConfig, want) {
 			t.Errorf("missing %q in\n%s", want, resp.BackendConfig)
@@ -145,7 +145,7 @@ func TestBackendTunnelDualStack(t *testing.T) {
 	for _, want := range []string{
 		"Address = 10.66.0.2/24, fd66::2/64",
 		"PostUp = ip -6 rule add from fd66::2 table 51820",
-		"PostUp = ip -6 rule add ipproto udp sport 19132 table 51820",
+		"PostUp = ip -6 rule add ipproto 17 sport 19132 table 51820",
 		"AllowedIPs = 0.0.0.0/0, ::/0",
 	} {
 		if !strings.Contains(resp.BackendConfig, want) {

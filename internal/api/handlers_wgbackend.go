@@ -86,13 +86,14 @@ func backendTunnel(req wgBackendRequest) (edge string, resp wgBackendResponse, e
 			continue
 		}
 		seen[u] = true
-		udpRules += fmt.Sprintf("PostUp = ip rule add ipproto udp sport %[1]d table 51820\nPreDown = ip rule del ipproto udp sport %[1]d table 51820\n", u)
+		udpRules += fmt.Sprintf("PostUp = ip rule add ipproto 17 sport %[1]d table 51820\nPreDown = ip rule del ipproto 17 sport %[1]d table 51820\n", u)
 		if p6.IsValid() {
-			udpRules += fmt.Sprintf("PostUp = ip -6 rule add ipproto udp sport %[1]d table 51820\nPreDown = ip -6 rule del ipproto udp sport %[1]d table 51820\n", u)
+			udpRules += fmt.Sprintf("PostUp = ip -6 rule add ipproto 17 sport %[1]d table 51820\nPreDown = ip -6 rule del ipproto 17 sport %[1]d table 51820\n", u)
 		}
 	}
 	if udpRules != "" {
-		udpRules = "# UDP servers on 0.0.0.0 answer from these ports through the edge too.\n" +
+		udpRules = "# UDP servers on 0.0.0.0 answer from these ports through the edge too\n" +
+			"# (ipproto 17 is UDP; a number works without /etc/protocols).\n" +
 			"# Players can then no longer reach these ports directly on this server.\n" + udpRules
 	}
 	edgeKey, err := wg.GenerateKeyPair()
