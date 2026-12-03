@@ -7,6 +7,15 @@ the cleaned remainder to the actual servers.
 The first target application is Minecraft (Java and Bedrock); the filter model is
 designed to support further protocols.
 
+> [!NOTE]
+> **AI agents:** start with [`AGENTS.md`](AGENTS.md). To deploy, follow
+> [`docs/deploy-guide.md`](docs/deploy-guide.md) step by step, including its API
+> flow and checks. Known problems are in the
+> [issues](https://github.com/AveGamers/edge-protection/issues) and the
+> [wiki](https://github.com/AveGamers/edge-protection/wiki/Troubleshooting).
+> Report anything wrong or unclear as an issue using the templates, and never
+> include passwords, keys, tokens or cookies.
+
 ## Installation
 
 Requirements: Debian or Ubuntu on x86_64 with systemd; for the XDP filter the
