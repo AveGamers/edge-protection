@@ -68,11 +68,20 @@ latest_version() {
   if [ "$SOURCE" = github ]; then
     # releases/latest ignores pre-releases; while there is no stable release
     # the newest release of any kind is the latest.
-    out=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases/latest") ||
-      out=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases?per_page=1") ||
-      { warn "GitHub API request failed (rate limit?). Set EDGE_VERSION=vX.Y.Z to skip the lookup."; return 1; }
+    local code
+    code=$(curl -sSL -o "${TMPD}/latest.json" -w '%{http_code}' "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases/latest") || code=000
+    # Only "no stable release" (404) falls back to the list of all releases.
+    if [ "$code" = 404 ]; then
+      out=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases?per_page=10") ||
+        { warn "GitHub API request failed (rate limit?). Set EDGE_VERSION=vX.Y.Z to skip the lookup."; return 1; }
+    elif [ "$code" = 200 ]; then
+      out=$(cat "${TMPD}/latest.json")
+    else
+      warn "GitHub API request failed (HTTP ${code}; rate limit?). Set EDGE_VERSION=vX.Y.Z to skip the lookup."
+      return 1
+    fi
     if command -v jq >/dev/null 2>&1; then
-      out=$(printf '%s' "$out" | jq -r 'if type == "array" then .[0].tag_name else .tag_name end // empty')
+      out=$(printf '%s' "$out" | jq -r 'if type == "array" then ([.[] | select(.draft | not)][0].tag_name) else .tag_name end // empty')
     else
       out=$(grep -m1 '"tag_name"' <<<"$out" | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
     fi

@@ -6,9 +6,11 @@ package system
 import (
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Runner executes external commands and returns their combined output.
@@ -235,10 +237,25 @@ func VersionLess(a, b string) bool {
 	return x < y
 }
 
-// UpdateRunning reports whether an update unit is active.
+// UpdateLock is held by edge-update for its whole run, also over SSH.
+var UpdateLock = "/run/edge-update.lock"
+
+// UpdateRunning reports whether an update is running: the dashboard's unit,
+// or an edge-update started over SSH (it holds UpdateLock).
 func (m *Manager) UpdateRunning() bool {
-	_, err := m.Run.Run("systemctl", "is-active", "--quiet", UpdateUnit)
-	return err == nil
+	if _, err := m.Run.Run("systemctl", "is-active", "--quiet", UpdateUnit); err == nil {
+		return true
+	}
+	f, err := os.Open(UpdateLock)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return true
+	}
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	return false
 }
 
 // StartUpdate runs edge-update in a transient unit; its output lands in the

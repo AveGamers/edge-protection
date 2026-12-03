@@ -49,7 +49,7 @@ case "$EDGE_RELEASE_SOURCE" in
     LATEST_URL="https://api.github.com/repos/${EDGE_GITHUB_REPO}/releases/latest"
     # releases/latest ignores pre-releases; while there is no stable release
     # the newest release of any kind is the latest.
-    LIST_URL="https://api.github.com/repos/${EDGE_GITHUB_REPO}/releases?per_page=1"
+    LIST_URL="https://api.github.com/repos/${EDGE_GITHUB_REPO}/releases?per_page=10"
     asset_base() { echo "https://github.com/${EDGE_GITHUB_REPO}/releases/download/$1"; }
     ;;
   gitlab)
@@ -68,13 +68,22 @@ case "$EDGE_RELEASE_SOURCE" in
 esac
 
 latest_version() {
-  local out
-  out=$(curl -fsSL --connect-timeout 20 --max-time 60 "${API_AUTH[@]}" "$LATEST_URL") ||
-    { [ -n "${LIST_URL:-}" ] && out=$(curl -fsSL --connect-timeout 20 --max-time 60 "${API_AUTH[@]}" "$LIST_URL"); } ||
-    { warn "Release lookup failed (rate limit?). Pass the version as an argument."; return 1; }
+  local out code
+  code=$(curl -sSL -o "${work}/latest.json" -w '%{http_code}' --connect-timeout 20 --max-time 60 "${API_AUTH[@]}" "$LATEST_URL") || code=000
+  # Only "no stable release" (404) falls back to the list; any other failure
+  # must not quietly pick a pre-release over an existing stable one.
+  if [ "$code" = 404 ] && [ -n "${LIST_URL:-}" ]; then
+    out=$(curl -fsSL --connect-timeout 20 --max-time 60 "${API_AUTH[@]}" "$LIST_URL") ||
+      { warn "Release lookup failed (rate limit?). Pass the version as an argument."; return 1; }
+  elif [ "$code" = 200 ]; then
+    out=$(cat "${work}/latest.json")
+  else
+    warn "Release lookup failed (HTTP ${code}; rate limit?). Pass the version as an argument."
+    return 1
+  fi
   if [ "$EDGE_RELEASE_SOURCE" = github ]; then
     if command -v jq >/dev/null 2>&1; then
-      out=$(printf '%s' "$out" | jq -r 'if type == "array" then .[0].tag_name else .tag_name end // empty')
+      out=$(printf '%s' "$out" | jq -r 'if type == "array" then ([.[] | select(.draft | not)][0].tag_name) else .tag_name end // empty')
     else
       out=$(grep -m1 '"tag_name"' <<<"$out" | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
     fi
@@ -111,10 +120,17 @@ fi
 
 CURRENT=""
 [ -f "${STAGE_ROOT}/current/VERSION" ] && CURRENT=$(tr -d ' \t\r\n' < "${STAGE_ROOT}/current/VERSION")
+# The running build is the truth (the dashboard compares against it too); the
+# release record can be stale after a manual install.
+RUNNING=$(curl -fsS --max-time 3 http://127.0.0.1:8080/api/version 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p') || true
+[[ "$RUNNING" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] && CURRENT=$RUNNING
 if [ "$CHECK" = 1 ]; then
   printf '%s %s\n' "${CURRENT:--}" "$TARGET"
   exit 0
 fi
+# One update at a time, whether started from the dashboard or over SSH.
+exec 7>/run/edge-update.lock
+flock -n 7 || die "Another update is already running."
 if [ "$TARGET" = "$CURRENT" ] && [ "$FORCE" = 0 ]; then
   ok "Already on ${TARGET}, nothing to do (--force reinstalls)."
   exit 0

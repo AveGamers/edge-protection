@@ -2,7 +2,10 @@ package system
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -99,5 +102,29 @@ func TestStatusesFallsBackOnOldSystemd(t *testing.T) {
 	st, err := (&Manager{Run: f}).Statuses()
 	if err != nil || !st[0].Installed {
 		t.Fatalf("fallback: %v %+v", err, st[0])
+	}
+}
+
+func TestUpdateRunningSeesLockHeldOverSSH(t *testing.T) {
+	old := UpdateLock
+	UpdateLock = filepath.Join(t.TempDir(), "edge-update.lock")
+	defer func() { UpdateLock = old }()
+	m := &Manager{Run: &fake{fail: map[string]bool{"systemctl is-active": true}}}
+	if m.UpdateRunning() {
+		t.Fatal("no unit, no lock file: not running")
+	}
+	f, err := os.Create(UpdateLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if m.UpdateRunning() {
+		t.Fatal("lock file present but not held: not running")
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if !m.UpdateRunning() {
+		t.Fatal("lock held (edge-update over SSH): must report running")
 	}
 }
