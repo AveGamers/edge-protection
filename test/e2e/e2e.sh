@@ -134,8 +134,10 @@ configure() {
   api POST /api/wg/backends -d '{"name":"wg0","address":"10.66.0.1/24","port":51820,"endpoint":"10.99.0.1"}' |
     jq -r .backendConfig > "$WORK/edge.conf"
   grep -q '^\[Peer\]' "$WORK/edge.conf" || fail "no backend config returned"
-  chmod 600 "$WORK/edge.conf"
-  ip netns exec backend wg-quick up "$WORK/edge.conf" > "$WORK/wg-quick.log" 2>&1 || { cat "$WORK/wg-quick.log"; fail "wg-quick up in the backend namespace"; }
+  # wg-quick reads only /etc/wireguard (AppArmor on Ubuntu); the name "bk"
+  # keeps it apart from the edge's own wg0.conf.
+  install -m 600 "$WORK/edge.conf" /etc/wireguard/bk.conf
+  ip netns exec backend wg-quick up bk > "$WORK/wg-quick.log" 2>&1 || { cat "$WORK/wg-quick.log"; fail "wg-quick up in the backend namespace"; }
   pass "tunnel wg0 created, backend side up"
 
   api GET /api/services | jq '.Services = [
@@ -157,7 +159,7 @@ configure() {
 backend() {
   step "Backend"
   ip netns exec backend python3 -I "$ROOT/test/e2e/fakebackend.py" 10.66.0.2 > "$WORK/fake.log" 2>&1 &
-  wait_for 30 bash -c "ip netns exec backend wg show edge latest-handshakes | awk '{exit !(\$2 > 0)}'" ||
+  wait_for 30 bash -c "ip netns exec backend wg show bk latest-handshakes | awk '{exit !(\$2 > 0)}'" ||
     fail "no WireGuard handshake"
   pass "fake backend on 10.66.0.2, tunnel handshake done"
 }
