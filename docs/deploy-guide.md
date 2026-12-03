@@ -138,7 +138,7 @@ Geyser lines that differ: `transport: both` and `webrtc-port: 19133`.
 
 The XDP filter's Bedrock validation already lets NetherNet (STUN, DTLS) through on the Bedrock port, so raising the protection level does not break it.
 
-The stock Bedrock Dedicated Server cannot bind to one address, so it is **not supported through the tunnel**. Put Geyser in front, or reach it directly.
+The stock Bedrock Dedicated Server cannot bind to one address. List its port (19132) under "UDP ports of servers that listen on 0.0.0.0" when you create the tunnel (API: `"udpPorts": [19132]`); its replies then go through the tunnel. See [operations.md](operations.md#connect-a-backend-wireguard-tunnel) for adding it to an existing tunnel.
 
 ## Apply and confirm
 
@@ -195,7 +195,7 @@ Routes used for a deployment (all admin unless noted):
 | `GET /api/version` | Version, no login needed |
 | `GET /api/services` | Whole node config (viewer) |
 | `PUT /api/services` | Replace the `Services` array, other node fields are kept (editor) |
-| `POST /api/wg/backends` | Create a tunnel, body `{"name","address","port","endpoint"}` |
+| `POST /api/wg/backends` | Create a tunnel, body `{"name","address","port","endpoint"}`, optional `"udpPorts"` |
 | `POST /api/services/validate` | Render and check without touching anything live (editor) |
 | `POST /api/services/apply` | Apply sentry/gate/Caddy config |
 | `POST /api/services/firewall/apply` | Apply the firewall; reply has `id` and the deadline |
@@ -264,7 +264,7 @@ Other tools:
 - IPv4 tunnel addresses only.
 - One backend connects to one edge this way (fixed routing table 51820 on the backend).
 - IPv6 forwarding is off, so IPv6 backends of DNAT-forwarded services need manual setup (see "Installer and kernel settings" in `operations.md`).
-- The stock Bedrock Dedicated Server is not supported through the tunnel.
+- A UDP server on `0.0.0.0` (e.g. the Bedrock Dedicated Server) needs its port listed under the tunnel's UDP ports; it is then not reachable directly on the backend.
 - Sessions do not survive an edged restart.
 - DNAT matches the WAN interface and port, not a specific listen address.
 - More accepted residual risks: [`operations.md`](operations.md#accepted-residual-risks).
