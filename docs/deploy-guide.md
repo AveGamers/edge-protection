@@ -109,9 +109,32 @@ Bedrock forwarding is plain DNAT (UDP, and TCP of the same port). Backends of fo
 On Geyser (`config.yml`):
 
 - `bedrock.address` **must be the backend's tunnel address** (for example `10.66.0.2`), not `0.0.0.0`. A wildcard UDP socket answers from the backend's normal route, the replies bypass the tunnel and players time out. This was verified in a real test.
-- `transport: nethernet` (recommended). Current Bedrock clients (26.60 and later) join over NetherNet; RakNet is the legacy path. Use `both` only if older clients must still join over RakNet. Then `webrtc-port` needs its own `udp` service on the edge.
-- `signaling.advertise-addresses`: the edge's public address or hostname.
+- `transport: nethernet` (recommended). Current Bedrock clients (26.60 and later) join over NetherNet; RakNet is the legacy path. Use `both` only if older clients must still join over RakNet (see below).
+- **Warning: set `signaling.advertise-addresses` to the edge's public IP or hostname and set `signaling.stun-discovery: false`.** With an empty list and STUN discovery on, Geyser asks public STUN servers for its own address and advertises it. Behind the edge that is the backend's real public address, so players connect to the origin directly, bypass the edge and expose it.
+- Geyser 2.12 migrates an older config to `transport: nethernet`, `advertise-addresses: []` and `stun-discovery: true`. Re-check both settings after every Geyser upgrade. The log line `Running STUN discovery through ...` means discovery is on.
 - Allow the Bedrock port for TCP and UDP on the backend.
+
+Example (recommended nethernet setup):
+
+```yaml
+bedrock:
+  address: 10.66.0.2        # the backend's tunnel address
+  port: 19132
+  transport: nethernet
+  signaling:
+    mode: builtin
+    advertise-addresses: ["mc.example.com"]   # the edge's public hostname or IP
+    stun-discovery: false
+```
+
+Example for `transport: both` (only for legacy RakNet clients). RakNet and the built-in signaling use the `minecraft-bedrock` service (UDP and TCP 19132). NetherNet UDP needs a second service:
+
+| Service | Listen | Endpoint |
+|---|---|---|
+| `minecraft-bedrock` | 19132 | tunnel address, port 19132 |
+| `udp` | 19133 | tunnel address, port 19133 |
+
+Geyser lines that differ: `transport: both` and `webrtc-port: 19133`.
 
 The XDP filter's Bedrock validation already lets NetherNet (STUN, DTLS) through on the Bedrock port, so raising the protection level does not break it.
 

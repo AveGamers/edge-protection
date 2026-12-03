@@ -176,7 +176,8 @@ Services with protocol `minecraft-bedrock`, `tcp` or `udp` are DNAT-forwarded to
 Current Bedrock clients (26.60, October 2026, and later) join over NetherNet (WebRTC). RakNet is the legacy path. Geyser's built-in signaling uses TCP on the Bedrock port; gameplay uses UDP on the same port. To run Geyser behind the edge:
 
 - Set `transport: nethernet` (recommended). Use `both` only if older clients must still join over RakNet. Then `webrtc-port` needs its own `udp` service on the edge.
-- Set `advertise-addresses` to the edge's public address or hostname. Otherwise Geyser advertises the address it discovers itself.
+- **Warning: set `signaling.advertise-addresses` to the edge's public address or hostname and `signaling.stun-discovery: false`.** With an empty list and STUN discovery on, Geyser asks public STUN servers for its own address and advertises it. Behind the edge that is the backend's real public address: players connect to the origin directly, bypass the edge and expose it.
+- Geyser 2.12 migrates an older config to `transport: nethernet`, `advertise-addresses: []` and `stun-discovery: true`. Re-check both settings after every upgrade. The log line `Running STUN discovery through ...` means discovery is on.
 - Allow the Bedrock port for TCP and UDP on the backend.
 - Set `bedrock.address` to the backend's tunnel address (see the deploy guide).
 - The XDP Bedrock validation already lets NetherNet (STUN, DTLS) through on the Bedrock port (see [Bedrock validation](#bedrock-validation)), so a higher protection level does not break it.
