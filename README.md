@@ -153,6 +153,9 @@ fw-guard.sh arm --timeout 300 --label "..."
 fw-guard.sh confirm
 ```
 
+The node backs itself up daily to `/var/backups/edge-protection` (see
+[Self-backups](docs/operations.md#self-backups)).
+
 - [`docs/operations.md`](docs/operations.md): commit/confirm flow, `fw-guard`
   states, manual recovery with `rollback.sh`, backups, node settings, web
   proxy for HTTP services, XDP filter (blocklist,

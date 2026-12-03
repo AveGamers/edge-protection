@@ -245,7 +245,15 @@ if [[ -d "${SRC}/etc/etc" ]]; then
     # lives under etc/etc/.
     # Everything except nftables.conf: the boot firewall is only written by the
     # locked firewall restore below, never ahead of it.
-    tar -C "${SRC}/etc/etc" --exclude=./nftables.conf -cf - . | tar -C /etc -xpf -
+    # /etc/edge-protection is in the backup since self-backups, but a rollback
+    # restores only its Caddy files, as before; the rest is restored by hand.
+    tar -C "${SRC}/etc/etc" --exclude=./nftables.conf --exclude=./edge-protection -cf - . | tar -C /etc -xpf -
+    for p in caddy-sites.caddy caddy; do
+        if [[ -e "${SRC}/etc/etc/edge-protection/$p" ]]; then
+            mkdir -p /etc/edge-protection
+            cp -a "${SRC}/etc/etc/edge-protection/$p" /etc/edge-protection/
+        fi
+    done
     # The web proxy sites did not exist at backup time: drop newer ones.
     if [[ ! -e "${SRC}/etc/etc/edge-protection/caddy-sites.caddy" ]]; then
         rm -f /etc/edge-protection/caddy-sites.caddy

@@ -1,0 +1,11 @@
+[Unit]
+Description=edge-protection daily self-backup
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+# Catch up after downtime, so a node that was off still gets its backup.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

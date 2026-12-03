@@ -173,6 +173,8 @@ units() {
   install -D -m 0644 "${DEPLOY_DIR}/systemd/edge-xdp.service"         /etc/systemd/system/edge-xdp.service
   install -D -m 0644 "${DEPLOY_DIR}/systemd/edge-fw-guard.service"    /etc/systemd/system/edge-fw-guard.service
   install -D -m 0644 "${DEPLOY_DIR}/systemd/edge-fw-guard.timer"      /etc/systemd/system/edge-fw-guard.timer
+  install -D -m 0644 "${DEPLOY_DIR}/systemd/edge-backup.service"      /etc/systemd/system/edge-backup.service
+  install -D -m 0644 "${DEPLOY_DIR}/systemd/edge-backup.timer"        /etc/systemd/system/edge-backup.timer
   systemctl daemon-reload
   ok "Units installed"
 }
@@ -442,6 +444,7 @@ start_core() {
   # Firewall watchdog: without the running timer, a guard armed via
   # fw-guard.sh arm would never be checked or rolled back.
   systemctl enable --now edge-fw-guard.timer >/dev/null 2>&1 || warn "edge-fw-guard.timer not started"
+  systemctl enable --now edge-backup.timer >/dev/null 2>&1 || warn "edge-backup.timer not started"
   # restart, not just enable --now: an already running edged would otherwise not
   # load the new binary. On a fresh install restart == start.
   systemctl enable edged.service >/dev/null 2>&1 || true

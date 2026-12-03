@@ -9,20 +9,59 @@
 #   ./backup.sh [TARGET_DIR]
 #
 # Default target: /var/backups/edge-protection/<UTC-timestamp>
+# Keeps the newest EDGE_BACKUP_KEEP snapshots (default 30, set it in
+# /etc/edge-protection/backup.conf) and deletes older ones, never the one the
+# firewall watchdog has pinned as its rollback target.
 #
 set -euo pipefail
 
 BACKUP_ROOT="${1:-/var/backups/edge-protection}"
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
-# Exclusive, unique directory: two backups in the same second must never
-# write into (and overwrite) the same snapshot.
-mkdir -p "${BACKUP_ROOT}"
-DEST="$(mktemp -d "${BACKUP_ROOT}/${TS}.XXXXXX")"
+GUARD_DIR="${EDGE_GUARD_DIR:-/run/edge-protection/fwguard}" # override: tests only
 
 if [[ $EUID -ne 0 ]]; then
     echo "ERROR: must run as root (reads /etc/wireguard and private keys)." >&2
     exit 1
 fi
+# shellcheck disable=SC1091
+[[ -f /etc/edge-protection/backup.conf ]] && . /etc/edge-protection/backup.conf
+# While a firewall change awaits confirmation the live rules are unconfirmed:
+# a scheduled snapshot of them must not become "latest".
+if [[ "${EDGE_BACKUP_SCHEDULED:-}" == 1 && -f "${GUARD_DIR}/fw-guard" ]]; then
+    echo "A firewall change awaits confirmation; scheduled backup skipped."
+    exit 0
+fi
+
+# Exclusive, unique directory: two backups in the same second must never
+# write into (and overwrite) the same snapshot.
+mkdir -p "${BACKUP_ROOT}"
+DEST="$(mktemp -d "${BACKUP_ROOT}/${TS}.XXXXXX")"
+# A failed run (disk full) must not leave a partial snapshot behind.
+trap 'rm -rf -- "$DEST"' ERR
+
+# Retention runs first, so a nearly full disk gets room before the copy. Only
+# under the watchdog's lock (a rollback holds it while it reads a snapshot),
+# and never the snapshot the watchdog pinned.
+KEEP="${EDGE_BACKUP_KEEP:-30}"
+prune() {
+    [[ "$KEEP" =~ ^[0-9]+$ ]] && (( KEEP > 0 )) || return 0
+    mkdir -p "$GUARD_DIR"
+    exec 8>"${GUARD_DIR}/.lock"
+    if ! flock -n 8; then
+        echo "Watchdog lock busy; old snapshots are kept this time."
+        exec 8>&-
+        return 0
+    fi
+    local pinned="" snaps i
+    [[ -f "${GUARD_DIR}/fw-guard" ]] && pinned="$(sed -n "s/^backup='\(.*\)'\$/\1/p" "${GUARD_DIR}/fw-guard" | tail -n 1)"
+    mapfile -t snaps < <(find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9][01][0-9][0-3][0-9]T*Z.*' ! -path "$DEST" | sort)
+    for ((i = 0; i < ${#snaps[@]} - (KEEP - 1); i++)); do
+        [[ -n "$pinned" && "$(readlink -f "${snaps[$i]}")" == "$(readlink -f "$pinned")" ]] && continue
+        rm -rf -- "${snaps[$i]}"
+    done
+    exec 8>&-
+}
+prune
 
 mkdir -p "${DEST}"/{etc,state,systemd}
 chmod 700 "${BACKUP_ROOT}" "${DEST}"
@@ -47,8 +86,8 @@ for src in \
     /etc/sysctl.conf \
     /etc/sysctl.d \
     /etc/caddy \
-    /etc/edge-protection/caddy-sites.caddy \
-    /etc/edge-protection/caddy \
+    /etc/edge-protection \
+    /var/lib/edge-protection \
     /etc/ssh/sshd_config \
     /etc/ssh/sshd_config.d \
     /root/.ssh/authorized_keys
@@ -161,6 +200,8 @@ log "SHA256SUMS" "$(wc -l < "${DEST}/SHA256SUMS") files"
 # Symlink to the newest backup so rollback.sh finds the latest state without
 # an argument.
 ln -sfn "${DEST}" "${BACKUP_ROOT}/latest"
+trap - ERR
+
 
 echo
 echo "Done: ${DEST}"
