@@ -10,7 +10,10 @@ their real IP:
 - UDP 19132: RakNet unconnected ping -> pong with "MCPE;client=<ip>;...".
 - TCP 19132: HTTP 404, like Geyser's built-in NetherNet signaling.
 
-Usage: fakebackend.py <bind-address>
+- UDP 19134 on all addresses (IPv4 and IPv6): the same pong from a wildcard
+  socket, like the Bedrock Dedicated Server.
+
+Usage: fakebackend.py <ipv4-address> [<ipv6-address>]
 """
 
 import json
@@ -106,21 +109,27 @@ def signaling(conn):
         conn.sendall(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
 
 
-def raknet(host):
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind((host, 19132))
+def raknet(host, port=19132, family=socket.AF_INET):
+    s = socket.socket(family, socket.SOCK_DGRAM)
+    if family == socket.AF_INET6:
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0 if host == "::" else 1)
+    s.bind((host, port))
     while True:
         data, peer = s.recvfrom(2048)
         if len(data) >= 25 and data[0] in (0x01, 0x02) and data[9:25] == MAGIC:
-            motd = f"MCPE;client={peer[0]};1;1.0;0;1;1;fake;Survival".encode()
+            client = peer[0].removeprefix("::ffff:")
+            motd = f"MCPE;client={client};1;1.0;0;1;1;fake;Survival".encode()
             s.sendto(b"\x1c" + data[1:9] + b"\x00" * 8 + MAGIC + struct.pack(">H", len(motd)) + motd, peer)
-            print(f"raknet ping from {peer[0]}", flush=True)
+            print(f"raknet ping on {port} from {client}", flush=True)
 
 
 def main():
     host = sys.argv[1]
     threading.Thread(target=tcp_server, args=(host, 25565, java), daemon=True).start()
     threading.Thread(target=tcp_server, args=(host, 19132, signaling), daemon=True).start()
+    if len(sys.argv) > 2:
+        threading.Thread(target=raknet, args=(sys.argv[2], 19132, socket.AF_INET6), daemon=True).start()
+    threading.Thread(target=raknet, args=("::", 19134, socket.AF_INET6), daemon=True).start()
     raknet(host)
 
 
