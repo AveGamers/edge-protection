@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { BrandMark, DEFAULT_NAME, useBranding } from "../branding";
 import { useAuth, can } from "../auth";
 import { wg, meta, posture, PostureLevel, WGDevice, Me } from "../api";
 import { useT, LangSwitch, T } from "../i18n";
@@ -36,6 +37,7 @@ const NAV: NavGroup[] = [
     { to: "/users", label: "Users", min: "admin" },
     { to: "/oidc", label: "Single sign-on", min: "admin" },
     { to: "/alerts", label: "Notifications", min: "admin" },
+    { to: "/appearance", label: "Appearance", min: "admin" },
     { to: "/audit", label: "Audit log", min: "admin" },
   ] },
 ];
@@ -124,6 +126,7 @@ function NavLinks({ groups, t, onNavigate }: { groups: NavGroup[]; t: T; onNavig
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT();
   const { me, logout } = useAuth();
+  const { b: brand } = useBranding();
   const nav = useNavigate();
   const loc = useLocation();
   const [version, setVersion] = useState("");
@@ -159,8 +162,8 @@ export function Layout({ children }: { children: ReactNode }) {
     <>
       <header className="topbar">
         <Link to="/" className="brand" style={{ color: "var(--text)", textDecoration: "none" }}>
-          <span className="brand-mark" />
-          <span>Edge Protection</span>
+          <BrandMark />
+          <span>{brand.name || DEFAULT_NAME}</span>
         </Link>
         <StatusStrip />
         <div className="topbar-user">

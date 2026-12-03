@@ -3,10 +3,12 @@ import { useNavigate } from "react-router";
 import { useAuth } from "../auth";
 import { oidc, OIDCStatus } from "../api";
 import { useT, LangSwitch } from "../i18n";
+import { BrandMark, DEFAULT_NAME, useBranding } from "../branding";
 
 export function Login() {
   const t = useT();
   const { login } = useAuth();
+  const { b: brand } = useBranding();
   const nav = useNavigate();
   const params = new URLSearchParams(window.location.search);
   // One-time marker from the password-change screen; the URL alone cannot claim it.
@@ -55,9 +57,10 @@ export function Login() {
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand">
-          <span className="brand-mark" />
-          Edge Protection
+          <BrandMark />
+          {brand.name || DEFAULT_NAME}
         </div>
+        {brand.loginText && <p className="login-text">{brand.loginText}</p>}
         {passwordSet && (
           <div className="notice ok" role="status">
             <div className="notice-title">{t("Password set. Sign in with your new password.")}</div>

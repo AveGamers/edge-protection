@@ -18,6 +18,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/version", s.handleVersion)
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
+	// Branding: the login page and favicon need it before anyone signs in.
+	s.mux.HandleFunc("GET /api/branding", s.handleBrandingGet)
+	s.mux.HandleFunc("GET /api/branding/logo", s.handleBrandingLogo)
 
 	// OIDC login runs alongside local login. Status tells the login page whether
 	// to show the button; login and callback are browser redirects, so they are
@@ -99,6 +102,9 @@ func (s *Server) routes() {
 
 	// Alerts config is admin-only, and a mutation.
 	s.mux.HandleFunc("PUT /api/alerts", s.mutate(auth.RoleAdmin, s.handleAlertsSet))
+	s.mux.HandleFunc("PUT /api/branding", s.mutate(auth.RoleAdmin, s.handleBrandingSet))
+	s.mux.HandleFunc("PUT /api/branding/logo", s.mutate(auth.RoleAdmin, s.handleBrandingLogoSet))
+	s.mux.HandleFunc("DELETE /api/branding/logo", s.mutate(auth.RoleAdmin, s.handleBrandingLogoDelete))
 	s.mux.HandleFunc("POST /api/system/units/{unit}/restart", s.mutate(auth.RoleAdmin, s.handleSystemRestart))
 	s.mux.HandleFunc("POST /api/system/update", s.mutate(auth.RoleAdmin, s.handleSystemUpdate))
 

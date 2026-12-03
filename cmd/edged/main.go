@@ -23,6 +23,7 @@ import (
 	"github.com/AveGamers/edge-protection/internal/api"
 	"github.com/AveGamers/edge-protection/internal/apply"
 	"github.com/AveGamers/edge-protection/internal/auth"
+	"github.com/AveGamers/edge-protection/internal/branding"
 	"github.com/AveGamers/edge-protection/internal/crowdsec"
 	"github.com/AveGamers/edge-protection/internal/proposals"
 	"github.com/AveGamers/edge-protection/internal/registry"
@@ -99,6 +100,10 @@ func main() {
 	// OIDC config store (persisted). OIDC runs alongside local login; the store
 	// is always loaded so an admin can configure it from the UI, and the API
 	// activates it when enabled.
+	brandingStore, err := branding.Load(*stateDir)
+	if err != nil {
+		fatal(log, "loading branding", err)
+	}
 	oidcStore, err := auth.LoadOIDCStore(*stateDir + "/oidc.json")
 	if err != nil {
 		fatal(log, "loading OIDC config", err)
@@ -141,6 +146,7 @@ func main() {
 		Web:          applier,
 		WebSecrets:   *stateDir + "/web-secrets.json",
 		SetupPending: *stateDir + "/setup-pending",
+		Branding:     brandingStore,
 		// CrowdSec console enrollment shells out to cscli with a longer timeout,
 		// since it contacts the CrowdSec API over the network.
 		CrowdSec: crowdsec.NewAdmin(&apply.OSRunner{Timeout: 60 * time.Second}),

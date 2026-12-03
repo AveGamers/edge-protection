@@ -109,9 +109,11 @@ Bedrock forwarding is plain DNAT (UDP, and TCP of the same port). Backends of fo
 On Geyser (`config.yml`):
 
 - `bedrock.address` **must be the backend's tunnel address** (for example `10.66.0.2`), not `0.0.0.0`. A wildcard UDP socket answers from the backend's normal route, the replies bypass the tunnel and players time out. This was verified in a real test.
-- `transport: nethernet` (default in Geyser 2.12), or `both`. With `both`, `webrtc-port` needs its own `udp` service.
+- `transport: nethernet` (recommended). Current Bedrock clients (26.60 and later) join over NetherNet; RakNet is the legacy path. Use `both` only if older clients must still join over RakNet. Then `webrtc-port` needs its own `udp` service on the edge.
 - `signaling.advertise-addresses`: the edge's public address or hostname.
 - Allow the Bedrock port for TCP and UDP on the backend.
+
+The XDP filter's Bedrock validation already lets NetherNet (STUN, DTLS) through on the Bedrock port, so raising the protection level does not break it.
 
 The stock Bedrock Dedicated Server cannot bind to one address, so it is **not supported through the tunnel**. Put Geyser in front, or reach it directly.
 
@@ -134,14 +136,19 @@ python3 deploy/mc-probe.py mc.example.com --addr 203.0.113.10
 # unknown hostname: expect REJECTED
 python3 deploy/mc-probe.py evil.example.com --addr 203.0.113.10
 
-# Bedrock RakNet ping
+# Geyser signaling through the edge: expect 404
+curl -s -o /dev/null -w '%{http_code}\n' http://203.0.113.10:19132/
+
+# Bedrock RakNet ping (only for transport both or raknet)
 python3 deploy/bedrock-probe.py 203.0.113.10 --kind ping
 ```
 
 Notes:
 
 - `mc-probe.py` exits 0 on a valid reply and 1 on rejection or error.
+- The `curl` check returns `404` when Geyser's built-in signaling is reachable through the edge. The edge forwards TCP of the Bedrock port to the backend, so a connection error or timeout means the TCP forward or Geyser signaling is not reachable.
 - The Bedrock ping returns a Pong only when Geyser serves RakNet (transport `both` or `raknet`). With `nethernet` only, Geyser answers no RakNet ping. That is expected.
+- A real join with a current Bedrock client is the final test.
 - Join with a real client once. The backend log must show the real player IP.
 - Dashboard Settings → System: all units active.
 - On the edge: `systemctl --failed` must be empty.

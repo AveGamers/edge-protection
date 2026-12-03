@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/AveGamers/edge-protection/internal/auth"
+	"github.com/AveGamers/edge-protection/internal/branding"
 )
 
 // Server holds the API's dependencies and routing.
@@ -41,6 +42,7 @@ type Server struct {
 	webSecrets       string
 	setupPendingFile string
 	webMu            sync.Mutex
+	branding         *branding.Store
 	protection       ProtectionService
 	crowdsec         CrowdSecAdmin
 	posture          PostureService
@@ -94,6 +96,7 @@ type Options struct {
 	// exists, admins are sent to the setup wizard. Removed when the wizard ends.
 	SetupPending  string
 	OIDC          *auth.OIDCStore
+	Branding      *branding.Store
 	Version       string
 	SecureCookies bool
 }
@@ -122,6 +125,7 @@ func NewServer(opts Options) *Server {
 		web:              opts.Web,
 		webSecrets:       opts.WebSecrets,
 		setupPendingFile: opts.SetupPending,
+		branding:         opts.Branding,
 		protection:       opts.Protection,
 		crowdsec:         opts.CrowdSec,
 		version:          opts.Version,

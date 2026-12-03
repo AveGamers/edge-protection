@@ -137,6 +137,17 @@ Wildcard hostnames (`*.example.net`) work with DNS challenge, uploaded certifica
 
 **Caddy build.** Releases ship their own Caddy binary with the module versions pinned in `deploy/caddy/modules.txt` (built with `make caddy`, which also runs `TestCaddyAdapts` against it). The installer puts it at `/usr/local/bin/caddy` with its own unit, `deploy/systemd/caddy.service`, which replaces the distribution unit. The `caddy` user and certificate storage are unchanged.
 
+## Appearance
+
+**Settings → Appearance** (admin only) changes how the dashboard looks.
+
+- **Name.** Shown in the browser tab, the header and on the sign-in page. Up to 40 characters.
+- **Accent colour.** `#rrggbb`. The text on buttons switches between black and white automatically for contrast.
+- **Sign-in text.** A short text on the sign-in page. Up to 300 characters, line breaks are kept.
+- **Logo.** PNG, JPEG, WebP or ICO, up to 256 KiB. The type is detected from the content. SVG is refused because it could run script. The logo is used in the header, on the sign-in page and as the favicon. Without a logo the built-in mark and favicon are used.
+
+The settings are public (`GET /api/branding`, `GET /api/branding/logo`), because the sign-in page needs them. Changes are admin-only, CSRF-protected and recorded in the audit log. They are stored in `branding.json` and `branding-logo` in the state directory (`/var/lib/edge-protection` by default).
+
 ## Web proxy (HTTP services)
 
 A service with protocol `http`, created under **Services**, is served by the built-in Caddy. Each service has its own certificate mode (see [Domain and certificates](#domain-and-certificates)).
@@ -162,11 +173,13 @@ Services with protocol `minecraft-bedrock`, `tcp` or `udp` are DNAT-forwarded to
 
 ### Geyser behind the edge
 
-Minecraft Bedrock 26.60 (October 2026) joins servers over NetherNet (WebRTC) instead of RakNet. Geyser's built-in signaling uses TCP on the Bedrock port; gameplay uses UDP on the same port. To run Geyser behind the edge:
+Current Bedrock clients (26.60, October 2026, and later) join over NetherNet (WebRTC). RakNet is the legacy path. Geyser's built-in signaling uses TCP on the Bedrock port; gameplay uses UDP on the same port. To run Geyser behind the edge:
 
-- Set `transport: nethernet`. `both` also works, but then it needs a separate `webrtc-port`, which needs its own `udp` service.
+- Set `transport: nethernet` (recommended). Use `both` only if older clients must still join over RakNet. Then `webrtc-port` needs its own `udp` service on the edge.
 - Set `advertise-addresses` to the edge's public address or hostname. Otherwise Geyser advertises the address it discovers itself.
 - Allow the Bedrock port for TCP and UDP on the backend.
+- Set `bedrock.address` to the backend's tunnel address (see the deploy guide).
+- The XDP Bedrock validation already lets NetherNet (STUN, DTLS) through on the Bedrock port (see [Bedrock validation](#bedrock-validation)), so a higher protection level does not break it.
 - No masquerade is needed: the backend sees the real client IP and must route replies back through the tunnel.
 
 ### Connect a backend (WireGuard tunnel)
