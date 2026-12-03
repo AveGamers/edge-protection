@@ -6,9 +6,11 @@ package system
 import (
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Runner executes external commands and returns their combined output.
@@ -225,14 +227,35 @@ func VersionLess(a, b string) bool {
 	case sb == "":
 		return true
 	}
-	// shortcut: suffixes compare as text (rc10 < rc9); fine until a release has ten candidates.
-	return sa < sb
+	// rc9 < rc10: compare the letters, then the number after them.
+	la, lb := strings.TrimRight(sa, "0123456789"), strings.TrimRight(sb, "0123456789")
+	if la != lb {
+		return la < lb
+	}
+	x, _ := strconv.Atoi(sa[len(la):])
+	y, _ := strconv.Atoi(sb[len(lb):])
+	return x < y
 }
 
-// UpdateRunning reports whether an update unit is active.
+// UpdateLock is held by edge-update for its whole run, also over SSH.
+var UpdateLock = "/run/edge-update.lock"
+
+// UpdateRunning reports whether an update is running: the dashboard's unit,
+// or an edge-update started over SSH (it holds UpdateLock).
 func (m *Manager) UpdateRunning() bool {
-	_, err := m.Run.Run("systemctl", "is-active", "--quiet", UpdateUnit)
-	return err == nil
+	if _, err := m.Run.Run("systemctl", "is-active", "--quiet", UpdateUnit); err == nil {
+		return true
+	}
+	f, err := os.Open(UpdateLock)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return true
+	}
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	return false
 }
 
 // StartUpdate runs edge-update in a transient unit; its output lands in the

@@ -22,15 +22,15 @@ On the edge, as root:
 
 ```bash
 curl -fsSLo install.sh https://raw.githubusercontent.com/AveGamers/edge-protection/main/install.sh
-sudo EDGE_VERSION=v0.2.0-rc4 bash install.sh
+sudo bash install.sh
 ```
 
-The current release is a GitHub pre-release. The installer's "latest" lookup ignores pre-releases, so `EDGE_VERSION` is required for now. The plain one-liner from the README works once a non-pre-release exists.
+No version is needed: the installer takes the latest release (a pre-release if no stable release exists yet). `EDGE_VERSION=<tag>` pins one.
 
 Optional variables (all in the README):
 
 ```bash
-sudo EDGE_VERSION=v0.2.0-rc4 EDGE_DOMAIN=edge.example.com EDGE_ACME_EMAIL=admin@example.com bash install.sh
+sudo EDGE_DOMAIN=edge.example.com EDGE_ACME_EMAIL=admin@example.com bash install.sh
 ```
 
 The installer asks nothing. At the end it prints the dashboard address (`https://<server IP>`, or the domain), the admin user and a **one-time admin password**. That password appears only in the install output. Store it safely. Never paste it into an issue.
@@ -251,13 +251,10 @@ Other tools:
 
 ## Updates and rollback
 
-- `sudo edge-update` updates to the latest release (`sudo edge-update <version>` for a specific one; while only pre-releases exist, name the tag). It verifies the checksum and rolls back automatically if its health check fails.
+- Updates are offered in the dashboard: admins see "Update available: vX" in the top status strip, which links to Settings → System. You can also run `sudo edge-update` (latest release, never a downgrade) or `sudo edge-update <version>` (a specific one, may go backwards). It verifies the checksum and rolls back automatically if its health check fails.
+- Update order: skipping releases is fine unless a release names a minimum version. Then `edge-update` tells you which version to install first. See [`operations.md`](operations.md#update-order).
 - Dashboard sessions survive an update or a planned edged restart. After a crash everyone signs in again.
-- The update health check covers only `edged` and its `/api/health`. It does **not** cover `gate` or `edge-sentry`. After updating, run:
-
-  ```bash
-  systemctl is-active gate edge-sentry
-  ```
+- The update health check covers `edged`, its `/api/health`, and `gate` and `edge-sentry` when they ran before the update. If one fails, the update rolls back.
 
 - Firewall rollback by hand: see [`operations.md`](operations.md#manual-recovery) (`rollback.sh`).
 - Uninstall: `sudo edge-uninstall`.
@@ -269,7 +266,6 @@ Other tools:
 - IPv6 forwarding is off, so IPv6 backends of DNAT-forwarded services need manual setup (see "Installer and kernel settings" in `operations.md`).
 - The stock Bedrock Dedicated Server is not supported through the tunnel.
 - Sessions do not survive an edged restart.
-- The update health check does not cover `gate` and `edge-sentry`.
 - DNAT matches the WAN interface and port, not a specific listen address.
 - More accepted residual risks: [`operations.md`](operations.md#accepted-residual-risks).
 

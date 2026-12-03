@@ -297,6 +297,8 @@ func main() {
 	}
 
 	srv := api.NewServer(opts)
+	// Release lookups are rate-limited (GitHub: 60/h per IP); every 6 hours is plenty.
+	go srv.WatchUpdates(proposerCtx, 6*time.Hour)
 
 	// Compose the root handler: the API owns /api, the embedded SPA owns
 	// everything else. Kept in edged rather than the api package so the api

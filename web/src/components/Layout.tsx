@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { BrandMark, DEFAULT_NAME, useBranding } from "../branding";
 import { useAuth, can } from "../auth";
-import { wg, meta, posture, PostureLevel, WGDevice, Me } from "../api";
+import { wg, meta, posture, system, PostureLevel, WGDevice, Me } from "../api";
 import { useT, LangSwitch, T } from "../i18n";
 import { StatusBadge, Tone } from "../lib";
 import { LEVEL_NAME, LEVEL_TONE } from "../levels";
@@ -63,8 +63,21 @@ export function tunnelState(devices: WGDevice[] | null, t: T): { tone: Tone; lab
 
 function StatusStrip() {
   const t = useT();
+  const { me } = useAuth();
   const [level, setLevel] = useState<PostureLevel | null>(null);
   const [devices, setDevices] = useState<WGDevice[] | null>(null);
+  const [update, setUpdate] = useState("");
+
+  // edged checks for releases in the background; this only reads its last answer.
+  useEffect(() => {
+    if (!can(me?.role, "admin")) return;
+    let live = true;
+    const tick = () =>
+      system.updateState().then((u) => live && setUpdate(u.newer && u.latest && !u.running ? u.latest : "")).catch(() => {});
+    tick();
+    const id = setInterval(tick, 5 * 60 * 1000);
+    return () => { live = false; clearInterval(id); };
+  }, [me?.role]);
 
   useEffect(() => {
     let live = true;
@@ -88,6 +101,11 @@ function StatusStrip() {
     <div className="status-strip">
       {level && <StatusBadge tone={LEVEL_TONE[level]}>{t("Protection")}: {t(LEVEL_NAME[level])}</StatusBadge>}
       {tunnel && <span className="hide-sm"><StatusBadge tone={tunnel.tone}>{tunnel.label}</StatusBadge></span>}
+      {update && (
+        <Link to="/system" style={{ textDecoration: "none" }}>
+          <StatusBadge tone="info">{t("Update available: {v}", { v: update })}</StatusBadge>
+        </Link>
+      )}
     </div>
   );
 }

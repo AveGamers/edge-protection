@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/AveGamers/edge-protection/internal/system"
 )
@@ -98,20 +100,57 @@ func (s *Server) handleSystemUpdateCheck(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if r.URL.Query().Get("check") != "1" {
-		writeJSON(w, http.StatusOK, map[string]any{"current": s.version, "running": s.system.UpdateRunning()})
+		// The background watcher's last result, so the dashboard can show an
+		// available update without hitting the release source on every poll.
+		s.updMu.Lock()
+		info, ok := s.updInfo, s.updOK
+		s.updMu.Unlock()
+		info.Running = s.system.UpdateRunning()
+		if !ok {
+			info = system.UpdateInfo{Current: s.version, Running: info.Running}
+		}
+		writeJSON(w, http.StatusOK, info)
 		return
 	}
+	info, err := s.checkUpdate()
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"current": s.version, "running": info.Running, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}
+
+// checkUpdate asks the release source and remembers a successful answer.
+func (s *Server) checkUpdate() (system.UpdateInfo, error) {
 	info, err := s.system.CheckUpdate()
 	// The running build is the truth; the staged release record can be missing or stale after a manual install.
 	if err == nil && s.version != "" && s.version != "dev" {
 		info.Current = s.version
 		info.Newer = system.VersionLess(s.version, info.Latest)
 	}
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"current": s.version, "running": info.Running, "error": err.Error()})
+	if err == nil {
+		s.updMu.Lock()
+		s.updInfo, s.updOK = info, true
+		s.updMu.Unlock()
+	}
+	return info, err
+}
+
+// WatchUpdates checks for a new release now and then every interval, until ctx ends.
+func (s *Server) WatchUpdates(ctx context.Context, every time.Duration) {
+	if s.system == nil {
 		return
 	}
-	writeJSON(w, http.StatusOK, info)
+	for {
+		if _, err := s.checkUpdate(); err != nil {
+			s.log.Info("update check failed", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
 }
 
 func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
