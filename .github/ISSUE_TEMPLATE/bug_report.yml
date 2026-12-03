@@ -7,7 +7,7 @@ body:
     attributes:
       label: Version
       description: Output of `edgectl version`, or GET /api/version.
-      placeholder: v0.2.0-rc2
+      placeholder: v0.2.0-rc3
     validations:
       required: true
   - type: input
