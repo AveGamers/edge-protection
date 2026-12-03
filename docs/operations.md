@@ -247,7 +247,7 @@ Routing on the backend: only traffic from the backend's tunnel address (replies 
 
 Limits:
 
-- IPv4 tunnel addresses only.
+- IPv6: add an IPv6 tunnel network in the form (optional, e.g. `fd66::1/64`; API `address6`). The backend gets the next address, its config adds `ip -6 rule from <address>` and `::/0`. Add the backend's IPv6 tunnel address as a second backend of a forwarded service: each family is DNAT-forwarded to its own backends, so IPv6 players reach it with their real address. Java needs none of this: the sentry accepts IPv6 players and passes their address via PROXY.
 - The table number 51820 is fixed, so one backend connects to one edge this way. For a second edge, change the table and the interface name by hand.
 - edged refuses a tunnel network that overlaps an address on the node or another tunnel, a listen port another tunnel uses, and an interface name that already exists outside `/etc/wireguard`.
 
@@ -262,7 +262,7 @@ On a fresh install the first login opens the wizard: Account (two-factor, recomm
 ## Installer and kernel settings
 
 - The installer installs `/etc/sysctl.d/99-edge-protection.conf` (IPv4 forwarding for the DNAT to backends, plus network tuning) and loads `nf_conntrack` at boot, so its timeout settings apply.
-- IPv6 forwarding stays off. Forwarding makes the kernel ignore router advertisements, which drops SLAAC routes on many VPS. IPv6 backends of forwarded services need it enabled by hand, with `net.ipv6.conf.<wan>.accept_ra = 2` to keep the routes.
+- IPv6 forwarding is off until a forwarded service has an IPv6 backend. Then edged writes `/etc/sysctl.d/98-edge-protection-ipv6.conf` and loads it: first `net.ipv6.conf.<wan>.accept_ra = 2`, then `net.ipv6.conf.all.forwarding = 1`. With forwarding on, the kernel ignores router advertisements unless `accept_ra` is 2, and many VPS get their IPv6 default route from them. edged only ever turns it on; removing the IPv6 backends does not turn it off (empty the file and reboot to undo). If your network setup handles router advertisements in userspace (for example systemd-networkd with `IPv6AcceptRA=`), check that the IPv6 default route stays after enabling.
 
 ## XDP filter
 

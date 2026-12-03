@@ -432,6 +432,9 @@ start_core() {
   echo nf_conntrack > /etc/modules-load.d/edge-protection.conf
   modprobe nf_conntrack 2>/dev/null || true
   install -D -m 0644 "${DEPLOY_DIR}/sysctl/99-edge-protection.conf" /etc/sysctl.d/99-edge-protection.conf
+  # edged fills this once a forwarded service has an IPv6 backend; its sandbox may write only this file.
+  [ -e /etc/sysctl.d/98-edge-protection-ipv6.conf ] ||
+    echo "# Managed by edged: IPv6 forwarding, written once a forwarded service has an IPv6 backend." > /etc/sysctl.d/98-edge-protection-ipv6.conf
   sysctl -q -p /etc/sysctl.d/99-edge-protection.conf || warn "Some kernel settings did not apply: check 'sysctl -p /etc/sysctl.d/99-edge-protection.conf'."
   # The dashboard is always HTTPS now; drop the plain-HTTP cookie drop-in of
   # older installs so session cookies carry the Secure flag again.

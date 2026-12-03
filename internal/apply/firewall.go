@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/AveGamers/edge-protection/internal/firewall"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,6 +103,7 @@ func (a *Applier) ApplyFirewallWith(node registry.Node, authorize func() error) 
 		if err := a.recordConfirmed(node); err != nil {
 			return FirewallResult{}, err
 		}
+		a.ensureIPv6Forwarding(fw)
 		return FirewallResult{Unchanged: true}, nil
 	}
 
@@ -172,6 +174,7 @@ func (a *Applier) ApplyFirewallWith(node registry.Node, authorize func() error) 
 	for _, t := range a.opts.LegacyTables {
 		_, _ = a.opts.Runner.Run(a.opts.NftBin, "delete", "table", t[0], t[1])
 	}
+	a.ensureIPv6Forwarding(fw)
 
 	if a.fwStage != "" {
 		_ = os.Remove(a.fwStage) // superseded pending apply
@@ -317,4 +320,36 @@ func randomID() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+func (a *Applier) ensureIPv6Forwarding(fw firewall.Config) {
+	if !fw.HasIPv6Backends() {
+		return
+	}
+	if err := a.enableIPv6Forwarding(fw.WAN); err != nil {
+		a.opts.Log.Warn("IPv6 backends need IPv6 forwarding, which could not be enabled", "err", err)
+	}
+}
+
+// enableIPv6Forwarding turns on IPv6 forwarding for DNAT to IPv6 backends. It
+// is off until then on purpose: with forwarding on, the kernel ignores router
+// advertisements unless accept_ra is 2, and many VPS get their IPv6 default
+// route from them. So accept_ra=2 on the WAN comes first, then forwarding.
+// Only ever turned on; the watchdog's firewall rollback does not undo it.
+func (a *Applier) enableIPv6Forwarding(wan string) error {
+	// sysctl.d separates keys with dots, so a dot in an interface name (VLAN) is written as a slash.
+	conf := fmt.Sprintf("# Written by edged: a forwarded service has an IPv6 backend.\n"+
+		"# accept_ra=2 keeps router advertisements (SLAAC routes) with forwarding on.\n"+
+		"net.ipv6.conf.%s.accept_ra = 2\n"+
+		"net.ipv6.conf.all.forwarding = 1\n", strings.ReplaceAll(wan, ".", "/"))
+	// Written in place: edged's sandbox may write this one file, not its directory.
+	if cur, err := os.ReadFile(a.opts.SysctlIPv6); err != nil || string(cur) != conf {
+		if err := os.WriteFile(a.opts.SysctlIPv6, []byte(conf), 0o644); err != nil {
+			return err
+		}
+	}
+	if out, err := a.opts.Runner.Run("sysctl", "-q", "-p", a.opts.SysctlIPv6); err != nil {
+		return fmt.Errorf("sysctl: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
 }

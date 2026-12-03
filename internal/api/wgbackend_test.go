@@ -131,3 +131,38 @@ func TestBackendTunnelUDPPortRules(t *testing.T) {
 		t.Error("port 0 accepted")
 	}
 }
+
+func TestBackendTunnelDualStack(t *testing.T) {
+	edge, resp, err := backendTunnel(wgBackendRequest{Address: "10.66.0.1/24", Address6: "fd66::1/64", Endpoint: "203.0.113.10", UDPPorts: []uint16{19132}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Address = 10.66.0.1/24, fd66::1/64", "AllowedIPs = 10.66.0.2/32, fd66::2/128"} {
+		if !strings.Contains(edge, want) {
+			t.Errorf("edge config lacks %q:\n%s", want, edge)
+		}
+	}
+	for _, want := range []string{
+		"Address = 10.66.0.2/24, fd66::2/64",
+		"PostUp = ip -6 rule add from fd66::2 table 51820",
+		"PostUp = ip -6 rule add ipproto udp sport 19132 table 51820",
+		"AllowedIPs = 0.0.0.0/0, ::/0",
+	} {
+		if !strings.Contains(resp.BackendConfig, want) {
+			t.Errorf("backend config lacks %q:\n%s", want, resp.BackendConfig)
+		}
+	}
+	if resp.BackendAddress6 != "fd66::2" {
+		t.Errorf("backendAddress6 = %q", resp.BackendAddress6)
+	}
+	// The IPv4-only config must not change.
+	_, v4, _ := backendTunnel(wgBackendRequest{Address: "10.66.0.1/24", Endpoint: "203.0.113.10"})
+	if strings.Contains(v4.BackendConfig, "::") || !strings.Contains(v4.BackendConfig, "Address = 10.66.0.2/24\n") {
+		t.Errorf("IPv4-only config changed:\n%s", v4.BackendConfig)
+	}
+	for _, bad := range []string{"10.0.0.1/24", "fd66::/64", "fd66::1/32", "fe80::1%eth0/64", "::ffff:10.0.0.1/120"} {
+		if _, _, err := backendTunnel(wgBackendRequest{Address: "10.66.0.1/24", Address6: bad, Endpoint: "203.0.113.10"}); err == nil {
+			t.Errorf("accepted address6 %q", bad)
+		}
+	}
+}

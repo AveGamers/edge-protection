@@ -207,8 +207,8 @@ export const wgConfig = {
     api.post<{ status: string; publicKey: string }>("/api/wg/configs", { name, text }),
   remove: (name: string) => api.del(`/api/wg/configs/${encodeURIComponent(name)}`),
   // backend creates a tunnel for one backend and returns the backend's config, once.
-  backend: (req: { name: string; address: string; port: number; endpoint: string; udpPorts?: number[] }) =>
-    api.post<{ publicKey: string; backendAddress: string; backendConfig: string }>("/api/wg/backends", req),
+  backend: (req: { name: string; address: string; address6?: string; port: number; endpoint: string; udpPorts?: number[] }) =>
+    api.post<{ publicKey: string; backendAddress: string; backendAddress6?: string; backendConfig: string }>("/api/wg/backends", req),
 };
 
 export const setup = {
