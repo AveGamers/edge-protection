@@ -138,6 +138,9 @@ configure() {
   # keeps it apart from the edge's own wg0.conf.
   install -m 600 "$WORK/edge.conf" /etc/wireguard/bk.conf
   ip netns exec backend wg-quick up bk > "$WORK/wg-quick.log" 2>&1 || { cat "$WORK/wg-quick.log"; fail "wg-quick up in the backend namespace"; }
+  # Gone right away: the edge's installer brings up every config in
+  # /etc/wireguard, which would put the backend's address on the edge itself.
+  rm -f /etc/wireguard/bk.conf
   pass "tunnel wg0 created, backend side up"
 
   api GET /api/services | jq '.Services = [

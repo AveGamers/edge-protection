@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
-      - run: make build
+      - run: make build VERSION="$E2E_VERSION"
       # The Go module proxy has transient stream errors; retry the Caddy build.
       - run: for i in 1 2 3; do make caddy && exit 0; sleep 30; done; exit 1
       - run: make package-only VERSION="$E2E_VERSION"
